@@ -3,9 +3,6 @@ import { devLog, devWarn } from "./dev-log";
 
 export interface RouteProvider {
   id: RouteProviderId;
-  title: string;
-  requiresApiKey: boolean;
-  defaultTtlDays: number;
   getRoute(input: RouteRequest): Promise<RouteResult>;
 }
 
@@ -14,8 +11,9 @@ function formatDistance(meters: number): string {
 }
 
 function formatDuration(seconds: number): string {
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.round((seconds % 3600) / 60);
+  const roundedMinutes = Math.round(seconds / 60);
+  const hours = Math.floor(roundedMinutes / 60);
+  const minutes = roundedMinutes % 60;
   return hours > 0 ? `${hours}h ${minutes}min` : `${minutes}min`;
 }
 
@@ -71,9 +69,6 @@ function snapRadiusSequence(hint?: number): number[] {
 
 export const openRouteServiceProvider: RouteProvider = {
   id: "ors",
-  title: "OpenRouteService",
-  requiresApiKey: true,
-  defaultTtlDays: 7,
   async getRoute(input) {
     const url = new URL("https://api.openrouteservice.org/v2/directions/driving-car/json");
     const startRadii = snapRadiusSequence(input.snapRadiiMeters?.start);
@@ -163,17 +158,13 @@ export const openRouteServiceProvider: RouteProvider = {
       snapRadiiMeters: {
         start: payload.radiuses[0]!,
         target: payload.radiuses[1]!
-      },
-      raw: data
+      }
     };
   }
 };
 
 export const googleRoutesProvider: RouteProvider = {
   id: "google",
-  title: "Google Routes",
-  requiresApiKey: true,
-  defaultTtlDays: 7,
   async getRoute(input) {
     const response = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
       method: "POST",
@@ -200,8 +191,7 @@ export const googleRoutesProvider: RouteProvider = {
       distanceMeters,
       durationSeconds,
       distanceText: formatDistance(distanceMeters),
-      durationText: formatDuration(durationSeconds),
-      raw: data
+      durationText: formatDuration(durationSeconds)
     };
   }
 };

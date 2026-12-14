@@ -1,3 +1,4 @@
+import { mainListingCards } from "../shared/url";
 import type { RouteResult, TourCacheRecord } from "../shared/types";
 import { DIFFICULTY_DATA_KEYS, DIFFICULTY_FIELDS, difficultyRank, parseListingDifficulties, type DifficultyField } from "../shared/difficulty";
 import {
@@ -40,7 +41,7 @@ export function writeCardGrades(card: HTMLElement): void {
 }
 
 export function ensureAllCardGrades(): void {
-  document.querySelectorAll<HTMLElement>(".content-list").forEach(writeCardGrades);
+  mainListingCards().forEach(writeCardGrades);
 }
 
 // Detail-based values come from the enriched tour record.
@@ -83,12 +84,7 @@ function collectGroup(card: HTMLElement): Node[] {
 
 export function sortCards(key: string, dir: SortDir): void {
   ensureAllCardGrades();
-  // Main listings only. This document-wide `.content-list` sweep also matches the
-  // right-column "In der Nähe" sidebar (`.menu_right` / `#menu_rs_swiss`), but sort is
-  // only reachable on `searchResults` pages, which have no such sidebar — so it is not
-  // a live bug today. If sort ever runs on pages with `.menu_right`, scope this (and
-  // `ensureAllCardGrades`) the same way listing-filter's `mainListingCards` does.
-  const cards = [...document.querySelectorAll<HTMLElement>(".content-list")];
+  const cards = mainListingCards();
   if (cards.length < 2) return;
   const target = cards[0].parentElement;
   if (!target) return;
@@ -104,5 +100,5 @@ export function sortCards(key: string, dir: SortDir): void {
 }
 
 export function hasDriveData(): boolean {
-  return Boolean(document.querySelector(".content-list[data-hikr-drive-duration]"));
+  return mainListingCards().some((card) => card.dataset.hikrDriveDuration !== undefined);
 }

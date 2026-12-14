@@ -57,7 +57,6 @@ function deriveLargeImageSrc(image: HTMLImageElement, link: HTMLAnchorElement): 
 export const galleryLightboxFeature: HikrFeature = {
   id: "galleryLightbox",
   title: "Gallery Lightbox",
-  defaultEnabled: true,
   matchesPage: (context) => context.hasGallery,
   run({ root, settings }) {
     if (root.querySelector(".hikr-ext-lightbox")) return;

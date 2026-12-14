@@ -1,24 +1,22 @@
+import { escapeHtml as esc } from "../../shared/html";
 import { t } from "../../shared/i18n";
 import { isAutoRoutePageType } from "../../shared/url";
 import type { HikrFeature } from "../feature-types";
 
-function esc(value: string): string {
-  return value.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch] ?? ch));
-}
-
 export const panelFeature: HikrFeature = {
   id: "siteStyles",
   title: "HIKR Action Panel",
-  defaultEnabled: true,
-  matchesPage: (context) => context.isTopFrame && (context.tourUrls.length > 0 || context.pageType === "searchResults" || context.hasListings),
+  matchesPage: (context) => context.isTopFrame && (context.pageType === "tour" || context.tourUrls.length > 0 || context.pageType === "searchResults" || context.hasListings),
   run({ root, page, settings }) {
     if (root.querySelector(".hikr-ext-panel")) return;
     // Excel / tour-details / map are listing tools — hide them on a single tour page.
     const isTour = page.pageType === "tour";
+    const hasTours = page.tourUrls.length > 0;
+    const routesEnabled = settings.features.routeTravelTimes && (hasTours || isTour);
     const autoloadEnabled = page.pageType in settings.tourDetailsAutoload
       ? Boolean(settings.tourDetailsAutoload[page.pageType as keyof typeof settings.tourDetailsAutoload])
       : false;
-    const detailsButton = (autoloadEnabled || isTour)
+    const detailsButton = (autoloadEnabled || isTour || !hasTours || !settings.features.tourDetailsEnrichment)
       ? ""
       : `<button class="hikr-ext-btn" data-hikr-action="enrich">${t("panel_btn_details")}</button>`;
     const savedRouteStart = localStorage.getItem("hikr.ext.route.start") ?? "";
@@ -26,7 +24,7 @@ export const panelFeature: HikrFeature = {
     // pages, so it is shown there only. Everywhere else the manual "Fahrtzeiten" button
     // must stay visible regardless of the persisted auto setting (otherwise the page
     // would have no routing control at all).
-    const showAutoRoutes = isAutoRoutePageType(page.pageType);
+    const showAutoRoutes = routesEnabled && isAutoRoutePageType(page.pageType);
     const autoRoutes = localStorage.getItem("hikr.ext.route.auto") === "true";
     const autoRoutesActive = autoRoutes && showAutoRoutes;
     const panel = document.createElement("section");
@@ -39,7 +37,7 @@ export const panelFeature: HikrFeature = {
       </header>
       <main>
         <div class="hikr-ext-status">${t("panel_detected", { page: page.pageType, tours: page.tourUrls.length, waypoints: page.waypointUrls.length })}</div>
-        <div class="hikr-ext-route-start">
+        ${routesEnabled ? `<div class="hikr-ext-route-start">
           <label for="hikr-ext-route-start-input">${t("route_start_label")}</label>
           <div class="hikr-ext-suggest-wrap">
             <input id="hikr-ext-route-start-input" type="text" autocomplete="off" placeholder="${esc(t("route_start_placeholder"))}" value="${esc(savedRouteStart)}" />
@@ -47,7 +45,7 @@ export const panelFeature: HikrFeature = {
             <ul class="hikr-ext-suggest-list" id="hikr-ext-route-start-suggestions" hidden></ul>
           </div>
           <small>${t("route_start_hint")}</small>
-        </div>
+        </div>` : ""}
         ${showAutoRoutes
           ? `<label class="hikr-ext-panel-toggle">
           <input id="hikr-ext-route-auto" type="checkbox" ${autoRoutes ? "checked" : ""} />
@@ -58,16 +56,16 @@ export const panelFeature: HikrFeature = {
           : ""}
         <div class="hikr-ext-button-row">
           ${detailsButton}
-          <button class="hikr-ext-btn" data-hikr-action="routes"${autoRoutesActive ? " hidden" : ""}>${t("panel_btn_routes")}</button>
-          ${isTour ? "" : `<button class="hikr-ext-btn" data-hikr-action="map">${t("panel_btn_map")}</button>`}
-          ${isTour ? "" : `<button class="hikr-ext-btn" data-hikr-action="excel">${t("panel_btn_excel")}</button>`}
-          ${page.pageType === "searchResults"
+          ${routesEnabled ? `<button class="hikr-ext-btn" data-hikr-action="routes"${autoRoutesActive ? " hidden" : ""}>${t("panel_btn_routes")}</button>` : ""}
+          ${isTour || !settings.features.startpointMap || (!hasTours && !page.waypointUrls.length) ? "" : `<button class="hikr-ext-btn" data-hikr-action="map">${t("panel_btn_map")}</button>`}
+          ${isTour || !settings.features.excelExport || !hasTours ? "" : `<button class="hikr-ext-btn" data-hikr-action="excel">${t("panel_btn_excel")}</button>`}
+          ${hasTours && page.pageType === "searchResults"
             ? `<button class="hikr-ext-btn" data-hikr-action="sort">↕ Sortieren</button>`
             : ""}
           ${page.hasListings && !isTour
             ? `<button class="hikr-ext-btn" data-hikr-action="filter">Filter</button>`
             : ""}
-          ${page.pageType === "searchResults" && settings.features.snowResearch
+          ${page.pageType === "searchResults" && hasTours && settings.features.snowResearch
             ? `<button class="hikr-ext-btn" data-hikr-action="snow">❄ Schneelagen</button>`
             : ""}
         </div>

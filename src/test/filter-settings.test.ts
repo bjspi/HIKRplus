@@ -48,3 +48,13 @@ describe("filter preferences", () => {
     expect((await loadSettings()).filters).toEqual({ ...DEFAULT_FILTER_VISIBILITY, snowshoe: true, ski: false });
   });
 });
+
+it("retains a deliberate Google Maps selection after migration", async () => {
+  await saveSettings({ ...DEFAULT_SETTINGS, ui: { ...DEFAULT_SETTINGS.ui, externalMapProvider: "gmaps" } });
+  expect((await loadSettings()).ui.externalMapProvider).toBe("gmaps");
+});
+
+it("serializes concurrent settings changes across tabs", async () => {
+  await Promise.all([patchSettings({ language: "fr" }), patchSettings({ search: { extraPagesToLoad: 0, homePagesToLoad: 1 } })]);
+  expect(await loadSettings()).toMatchObject({ language: "fr", search: { extraPagesToLoad: 0 } });
+});

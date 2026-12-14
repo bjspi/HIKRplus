@@ -1,4 +1,4 @@
-import { absoluteUrl, isTourUrl, normalizeHikrUrl } from "../../shared/url";
+import { collectHikrTourUrls, mainListingCards, normalizeHikrUrl } from "../../shared/url";
 import {
   type SortDir,
   buildSortGridHtml,
@@ -11,19 +11,9 @@ import { ensureAllCardGrades, hasDriveData, sortCards } from "../sort-data";
 import { ensureEnrichmentPipeline, enrichVisibleTours } from "./tour-details";
 import { startAutoRouting } from "./routes";
 
+let dismissSortMenu: (() => void) | undefined;
 let activeKey = "";
 let activeDir: SortDir = "asc";
-
-// Tour URLs from every card currently in the DOM, including pages added by the
-// pagination loader after the initial render.
-function visibleTourUrls(): string[] {
-  const urls = new Set<string>();
-  document.querySelectorAll<HTMLElement>(".content-list a[href]").forEach((anchor) => {
-    const absolute = absoluteUrl(anchor.getAttribute("href") ?? "", location.href);
-    if (isTourUrl(absolute)) urls.add(normalizeHikrUrl(absolute));
-  });
-  return [...urls];
-}
 
 // Only tours that have NOT been rendered yet. Re-rendering an already-enriched card
 // would overwrite its .hikr-ext-tour-details innerHTML and destroy the route pill
@@ -35,7 +25,7 @@ function toursNeedingEnrichment(): string[] {
     const url = details.dataset.tourUrl;
     if (url) done.add(normalizeHikrUrl(url));
   });
-  return visibleTourUrls().filter((url) => !done.has(url));
+  return mainListingCards().flatMap((card) => collectHikrTourUrls(card)).filter((url) => !done.has(url));
 }
 
 function renderList(menu: HTMLElement): void {
@@ -56,6 +46,7 @@ export function openSortMenu(context: FeatureContext): void {
   const existing = root.querySelector<HTMLElement>(".hikr-ext-sort-menu");
   if (existing) {
     existing.remove();
+    dismissSortMenu?.();
     return;
   }
   const host = root.querySelector<HTMLElement>(".hikr-ext-panel main") ?? root;
@@ -65,9 +56,7 @@ export function openSortMenu(context: FeatureContext): void {
   // Detail-based keys need the tour pages fetched (cached if already loaded). Warm
   // the cache now so a sort click resolves quickly.
   const enrich = () =>
-    enrichVisibleTours(toursNeedingEnrichment(), false, {
-      waypointGmapsLinks: context.settings.ui.waypointGmapsLinks
-    }).catch(() => undefined);
+    enrichVisibleTours(toursNeedingEnrichment(), false, context.settings).catch(() => undefined);
   let enrichPromise = enrich();
 
   const menu = document.createElement("div");
@@ -111,7 +100,9 @@ export function openSortMenu(context: FeatureContext): void {
     menu.remove();
     document.removeEventListener("click", onOutside, true);
   };
-  setTimeout(() => document.addEventListener("click", onOutside, true), 0);
+  dismissSortMenu?.();
+  dismissSortMenu = () => document.removeEventListener("click", onOutside, true);
+  document.addEventListener("click", onOutside, true);
 }
 
 // ---------------------------------------------------------------------------
@@ -147,7 +138,7 @@ export function runAutoSort(context: FeatureContext): void {
 
   // Make sure the data we need is actually being produced.
   ensureEnrichmentPipeline(context);
-  if (isDriveKey(sort.key)) startAutoRouting(context); // driving times are required for this key
+  if (isDriveKey(sort.key) && context.settings.features.routeTravelTimes) startAutoRouting(context); // driving times are required for this key
 
   const label = criterionLabel(sort.key);
   const indicator = autosortIndicator(context.root);

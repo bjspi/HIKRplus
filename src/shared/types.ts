@@ -220,7 +220,6 @@ export interface RouteResult {
     start: number;
     target: number;
   };
-  raw?: unknown;
 }
 
 export interface RouteCacheRecord extends RouteResult {

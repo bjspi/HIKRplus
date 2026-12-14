@@ -15,7 +15,6 @@ function injectFileScript(src: string, data?: Record<string, string>): void {
 export const miniMapProfileFeature: HikrFeature = {
   id: "miniMapProfileLoader",
   title: "MiniMap/Profile Loader",
-  defaultEnabled: true,
   matchesPage: (context) => context.isTopFrame,
   run({ settings }) {
     if (!settings.ui.alwaysOpenMiniMaps) return;

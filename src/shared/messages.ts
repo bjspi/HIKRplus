@@ -28,7 +28,7 @@ export type MessageRequest =
   | { type: "PUT_CACHED_TOUR"; tour: TourCacheRecord }
   | { type: "GET_CACHED_WAYPOINT"; id: string }
   | { type: "PUT_CACHED_WAYPOINT"; waypoint: WaypointCacheRecord }
-  | { type: "GET_ROUTE"; request: RouteRequest; tourId?: string }
+  | { type: "GET_ROUTE"; request: RouteRequest }
   | { type: "EXPORT_EXCEL"; request: ExcelExportRequest }
   | { type: "MIGRATE_USERSCRIPT_SETTINGS"; values: Record<string, string | null> }
   | { type: "OPEN_OPTIONS_PAGE" }
@@ -51,5 +51,7 @@ export type MessageResponse =
   | { annotations: PhotoAnnotationCache };
 
 export async function sendMessage<T extends MessageResponse>(message: MessageRequest): Promise<T> {
-  return chrome.runtime.sendMessage(message) as Promise<T>;
+  const response: MessageResponse = await chrome.runtime.sendMessage(message);
+  if ("ok" in response && !response.ok) throw new Error(response.error);
+  return response as T;
 }

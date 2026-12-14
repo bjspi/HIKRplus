@@ -5,7 +5,6 @@ import type { Coordinates } from "../shared/types";
 // (routes.ts already imports tour-details, so a direct callback would be circular).
 export const EVT_TOURS_APPENDED = "hikr:ext:tours-appended";
 export const EVT_TOUR_READY = "hikr:ext:tour-ready";
-export const EVT_PAGINATION_DONE = "hikr:ext:pagination-done";
 
 export interface TourReadyDetail {
   detail: HTMLElement; // the .hikr-ext-tour-details element carrying data-lat/data-lng
@@ -54,10 +53,6 @@ export function endWork(phase: PipelinePhase, n = 1): void {
   counts[phase] = Math.max(0, counts[phase] - n);
   devLog("pipeline", "end", phase, { ...counts });
   notify();
-}
-
-export function pipelineCounts(): Record<PipelinePhase, number> {
-  return { ...counts };
 }
 
 export function outstanding(): number {

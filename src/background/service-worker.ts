@@ -1,12 +1,13 @@
+import { getRoute } from "./routing";
+import { geocodeLocation, geocodeSuggestions } from "./geocoding";
+import { DAY_MS } from "./time";
 import { cache } from "../shared/cache";
 import { toursToExcel } from "../shared/excel";
 import { devLog, devWarn, setDevLogging } from "../shared/dev-log";
 import type { MessageRequest, MessageResponse } from "../shared/messages";
 import { buildPhotoPageUrl, parsePhotoAnnotations } from "../shared/photo-annotations";
-import { routeCacheId, routeCacheIsFresh, toRouteCacheRecord, toRouteFailureCacheRecord } from "../shared/route-cache";
-import { isUnroutableRouteErrorMessage, routeProviders } from "../shared/route-providers";
-import { loadSettings, patchSettings, saveSettings } from "../shared/settings";
-import type { GeocodeResult, PhotoAnnotationCache, RouteCacheEntry, RouteRequest } from "../shared/types";
+import { SETTINGS_KEY, loadSettings, patchSettings } from "../shared/settings";
+import type { PhotoAnnotationCache } from "../shared/types";
 import { TOUR_CACHE_VERSION } from "../shared/types";
 
 async function syncDevLogging(): Promise<void> {
@@ -18,7 +19,9 @@ async function syncDevLogging(): Promise<void> {
   }
 }
 void syncDevLogging();
-chrome.storage.onChanged.addListener(() => void syncDevLogging());
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "sync" && changes[SETTINGS_KEY]) void syncDevLogging();
+});
 
 async function migrateWaypointCache(): Promise<void> {
   try {
@@ -57,198 +60,6 @@ function downloadExcel(bytes: Uint8Array, filename: string): Promise<void> {
   return chrome.downloads.download({ url: dataUrl, filename, saveAs: false }).then(() => undefined);
 }
 
-const routeInFlight = new Map<string, Promise<RouteCacheEntry>>();
-let routeCooldownQueue = Promise.resolve();
-let routeBucketUpdatedAt = 0;
-let routeTokens = 0;
-let lastGeocodeFetchAt = 0;
-let geocodeCooldownQueue = Promise.resolve();
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function waitForRouteCooldown(settings: Awaited<ReturnType<typeof loadSettings>>): Promise<void> {
-  const perMinute = Math.max(1, Number(settings.provider.orsRateLimitPerMinute) || 40);
-  routeCooldownQueue = routeCooldownQueue.catch(() => undefined).then(async () => {
-    const refillMs = 60_000 / perMinute;
-    const capacity = Math.min(8, Math.max(2, Math.ceil(perMinute / 10)));
-    const now = Date.now();
-    if (!routeBucketUpdatedAt) {
-      routeBucketUpdatedAt = now;
-      routeTokens = capacity;
-    }
-    const refill = Math.floor((now - routeBucketUpdatedAt) / refillMs);
-    if (refill > 0) {
-      routeTokens = Math.min(capacity, routeTokens + refill);
-      routeBucketUpdatedAt += refill * refillMs;
-    }
-    if (routeTokens < 1) {
-      const waitMs = Math.max(0, Math.ceil(refillMs - (Date.now() - routeBucketUpdatedAt)));
-      devLog("route", "rate wait", { waitMs, perMinute, refillMs, capacity, tokens: routeTokens });
-      if (waitMs > 0) await sleep(waitMs);
-      routeBucketUpdatedAt = Date.now();
-      routeTokens = 1;
-    }
-    routeTokens--;
-    devLog("route", "rate token", { perMinute, capacity, tokensLeft: routeTokens });
-  });
-  await routeCooldownQueue;
-}
-
-function normalizeGeocodeQuery(query: string): string {
-  return query.trim().replace(/\s+/g, " ").toLowerCase();
-}
-
-function geocodeStorageKey(query: string): string {
-  return `hikr.geocode.photon.${normalizeGeocodeQuery(query)}`;
-}
-
-function routeResponseFromEntry(entry: RouteCacheEntry): MessageResponse {
-  if (entry.routeStatus === "unroutable") return { routeFailure: entry };
-  return { route: entry };
-}
-
-interface RouteSnapRadiusHint {
-  targetRadius: number;
-  fetchedAt: number;
-  expiresAt: number;
-}
-
-function routeSnapRadiusHintKey(request: RouteRequest): string {
-  const target = `${request.target.lat.toFixed(5)},${request.target.lng.toFixed(5)}`;
-  return ["hikr.route.snapRadius", request.provider, request.mode, target].join(".");
-}
-
-async function getRouteSnapRadiusHint(request: RouteRequest): Promise<RouteSnapRadiusHint | undefined> {
-  if (request.provider !== "ors") return undefined;
-  const key = routeSnapRadiusHintKey(request);
-  const hint = (await chrome.storage.local.get(key))[key] as RouteSnapRadiusHint | undefined;
-  if (!hint?.expiresAt || hint.expiresAt <= Date.now()) return undefined;
-  return hint;
-}
-
-async function rememberRouteSnapRadiusHint(request: RouteRequest, settings: Awaited<ReturnType<typeof loadSettings>>, radius?: number): Promise<void> {
-  if (request.provider !== "ors" || !radius || radius <= 5000) return;
-  const fetchedAt = Date.now();
-  const hint: RouteSnapRadiusHint = {
-    targetRadius: radius,
-    fetchedAt,
-    expiresAt: fetchedAt + settings.cache.routeTtlDays * 24 * 60 * 60 * 1000
-  };
-  await chrome.storage.local.set({ [routeSnapRadiusHintKey(request)]: hint });
-  devLog("route", "snap radius hint PUT", {
-    target: request.target,
-    provider: request.provider,
-    mode: request.mode,
-    targetRadius: radius,
-    expiresAt: hint.expiresAt
-  });
-}
-
-function geocodeSuggestionsStorageKey(query: string): string {
-  return `hikr.geocode.photon.suggestions.${normalizeGeocodeQuery(query)}`;
-}
-
-async function waitForGeocodeCooldown(): Promise<void> {
-  geocodeCooldownQueue = geocodeCooldownQueue.catch(() => undefined).then(async () => {
-    const elapsed = Date.now() - lastGeocodeFetchAt;
-    if (elapsed < 1000) await sleep(1000 - elapsed);
-    lastGeocodeFetchAt = Date.now();
-  });
-  await geocodeCooldownQueue;
-}
-
-function photonDisplayName(properties: Record<string, unknown>): string {
-  const parts = [
-    properties.name,
-    properties.street,
-    properties.housenumber,
-    properties.postcode,
-    properties.city,
-    properties.state,
-    properties.country
-  ].filter(Boolean);
-  return [...new Set(parts.map(String))].join(", ");
-}
-
-function geocodeFromPhotonFeature(feature: unknown, query: string, id: string): GeocodeResult | undefined {
-  const item = feature as {
-    geometry?: { coordinates?: unknown[] };
-    properties?: Record<string, unknown>;
-  } | undefined;
-  const coordinates = item?.geometry?.coordinates;
-  const lng = Number(coordinates?.[0]);
-  const lat = Number(coordinates?.[1]);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return undefined;
-  const now = Date.now();
-  return {
-    id,
-    provider: "photon",
-    query: query.trim(),
-    displayName: photonDisplayName(item?.properties ?? {}) || query.trim(),
-    coordinates: { lat, lng },
-    fetchedAt: now,
-    expiresAt: now + 30 * 24 * 60 * 60 * 1000
-  };
-}
-
-async function geocodeLocation(query: string): Promise<GeocodeResult | undefined> {
-  const normalized = normalizeGeocodeQuery(query);
-  if (!normalized) return undefined;
-  const key = geocodeStorageKey(normalized);
-  const cached = (await chrome.storage.local.get(key))[key] as GeocodeResult | undefined;
-  if (cached?.expiresAt && cached.expiresAt > Date.now()) return cached;
-
-  const settings = await loadSettings();
-  const url = new URL("https://photon.komoot.io/api/");
-  url.searchParams.set("q", query.trim());
-  url.searchParams.set("limit", "1");
-  url.searchParams.set("lang", settings.language ?? "de");
-  await waitForGeocodeCooldown();
-  const response = await fetch(url, { headers: { Accept: "application/json" } });
-  if (!response.ok) throw new Error(`Photon geocoding failed: ${response.status}`);
-  const data = await response.json();
-  const result = geocodeFromPhotonFeature(data?.features?.[0], query, key);
-  if (!result) return undefined;
-  await chrome.storage.local.set({ [key]: result });
-  return result;
-}
-
-async function geocodeSuggestions(query: string): Promise<GeocodeResult[]> {
-  const normalized = normalizeGeocodeQuery(query);
-  if (normalized.length < 3) return [];
-  const key = geocodeSuggestionsStorageKey(normalized);
-  const cached = (await chrome.storage.local.get(key))[key] as { results: GeocodeResult[]; expiresAt: number } | undefined;
-  if (cached?.expiresAt && cached.expiresAt > Date.now()) return cached.results;
-
-  const settings = await loadSettings();
-  const url = new URL("https://photon.komoot.io/api/");
-  url.searchParams.set("q", query.trim());
-  url.searchParams.set("limit", "5");
-  url.searchParams.set("lang", settings.language ?? "de");
-  await waitForGeocodeCooldown();
-  const response = await fetch(url, { headers: { Accept: "application/json" } });
-  if (!response.ok) throw new Error(`Photon geocoding suggestions failed: ${response.status}`);
-  const data = await response.json();
-  const seen = new Set<string>();
-  const results = ((data?.features ?? []) as unknown[])
-    .map((feature, index) => geocodeFromPhotonFeature(feature, query, `${key}.${index}`))
-    .filter((item): item is GeocodeResult => Boolean(item))
-    .filter((item) => {
-      const dedupeKey = `${item.displayName}|${item.coordinates.lat.toFixed(5)},${item.coordinates.lng.toFixed(5)}`;
-      if (seen.has(dedupeKey)) return false;
-      seen.add(dedupeKey);
-      return true;
-    });
-  const storagePatch: Record<string, unknown> = {
-    [key]: { results, expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000 }
-  };
-  for (const result of results) storagePatch[geocodeStorageKey(result.displayName)] = result;
-  await chrome.storage.local.set(storagePatch);
-  return results;
-}
-
 async function migrateUserscriptSettings(values: Record<string, string | null>) {
   const settings = await loadSettings();
   if (settings.migration.userscriptMigratedAt) return { migrated: false, settings };
@@ -283,7 +94,8 @@ async function handleMessage(message: MessageRequest): Promise<MessageResponse> 
   devLog("msg", message.type, "url" in message ? message.url : "");
   if (message.type === "GET_SETTINGS") return { settings: await loadSettings() };
   if (message.type === "SAVE_SETTINGS") {
-    await saveSettings(message.settings);
+    const { savedLocations, searchPresets, ...preferences } = message.settings;
+    await patchSettings(preferences);
     return { ok: true };
   }
   if (message.type === "SAVE_SAVED_LOCATIONS") {
@@ -327,94 +139,7 @@ async function handleMessage(message: MessageRequest): Promise<MessageResponse> 
     await cache.putWaypoint(message.waypoint);
     return { ok: true };
   }
-  if (message.type === "GET_ROUTE") {
-    const settings = await loadSettings();
-    const id = routeCacheId(message.request, settings, message.tourId);
-    devLog("route", "GET_ROUTE", {
-      id,
-      provider: message.request.provider,
-      mode: message.request.mode,
-      start: message.request.start,
-      target: message.request.target
-    });
-    const cached = await cache.getRoute(id);
-    if (cached && routeCacheIsFresh(cached)) {
-      devLog("route", "cache HIT", {
-        id,
-        status: cached.routeStatus ?? "ok",
-        expiresAt: cached.expiresAt,
-        distance: cached.routeStatus === "unroutable" ? undefined : cached.distanceText,
-        duration: cached.routeStatus === "unroutable" ? undefined : cached.durationText,
-        snapRadiiMeters: cached.routeStatus === "unroutable" ? undefined : cached.snapRadiiMeters,
-        error: cached.routeStatus === "unroutable" ? cached.error : undefined
-      });
-      return routeResponseFromEntry(cached);
-    }
-    if (cached) devLog("route", "cache STALE", { id, expiresAt: cached.expiresAt, now: Date.now() });
-    else devLog("route", "cache MISS", { id });
-    const pending = routeInFlight.get(id);
-    if (pending) {
-      devLog("route", "in-flight HIT", { id });
-      return routeResponseFromEntry(await pending);
-    }
-    const provider = routeProviders[message.request.provider];
-    const pendingRoute = (async () => {
-      const snapHint = await getRouteSnapRadiusHint(message.request);
-      const routeRequest = snapHint
-        ? {
-            ...message.request,
-            snapRadiiMeters: {
-              ...message.request.snapRadiiMeters,
-              target: snapHint.targetRadius
-            }
-          }
-        : message.request;
-      if (snapHint) {
-        devLog("route", "snap radius hint HIT", {
-          id,
-          target: message.request.target,
-          targetRadius: snapHint.targetRadius,
-          expiresAt: snapHint.expiresAt
-        });
-      }
-      await waitForRouteCooldown(settings);
-      devLog("route", "provider call", {
-        id,
-        provider: provider.id,
-        start: routeRequest.start,
-        target: routeRequest.target,
-        snapRadiiMeters: routeRequest.snapRadiiMeters
-      });
-      try {
-        const result = await provider.getRoute(routeRequest);
-        await rememberRouteSnapRadiusHint(message.request, settings, result.snapRadiiMeters?.target);
-        const route = toRouteCacheRecord(id, routeRequest, settings, result);
-        await cache.putRoute(route);
-        devLog("route", "cache PUT", {
-          id,
-          status: route.routeStatus,
-          distance: route.distanceText,
-          duration: route.durationText,
-          snapRadiiMeters: route.snapRadiiMeters,
-          expiresAt: route.expiresAt
-        });
-        return route;
-      } catch (error) {
-        const messageText = String((error as { message?: unknown } | undefined)?.message ?? error);
-        if (!isUnroutableRouteErrorMessage(messageText)) throw error;
-        const routeFailure = toRouteFailureCacheRecord(id, routeRequest, settings, messageText);
-        await cache.putRoute(routeFailure);
-        devLog("route", "negative cache PUT", { id, status: routeFailure.routeStatus, error: routeFailure.error, expiresAt: routeFailure.expiresAt });
-        return routeFailure;
-      }
-    })();
-    routeInFlight.set(id, pendingRoute);
-    try {
-      return routeResponseFromEntry(await pendingRoute);
-    } finally {
-      routeInFlight.delete(id);
-    }
-  }
+  if (message.type === "GET_ROUTE") return getRoute(message.request);
   if (message.type === "EXPORT_EXCEL") {
     await downloadExcel(toursToExcel(message.request), message.request.filename ?? "HIKR_TOUREN.xlsx");
     return { ok: true };
@@ -430,7 +155,7 @@ async function handleMessage(message: MessageRequest): Promise<MessageResponse> 
       photoId,
       peaks,
       fetchedAt: Date.now(),
-      expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000
+      expiresAt: Date.now() + 30 * DAY_MS
     };
     await chrome.storage.local.set({ [cacheKey]: record });
     devLog("photo", "annotations fetched", { photoId, peaks: peaks.length });

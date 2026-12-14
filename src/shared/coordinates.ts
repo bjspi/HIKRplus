@@ -1,6 +1,6 @@
 import type { Coordinates } from "./types";
 
-const DD_PAIR_RE = /(-?\d{1,2}(?:\.\d+)?)\s*[,;]\s*(-?\d{1,3}(?:\.\d+)?)/;
+const DD_PAIR_RE = /(?<![\d.])(-?\d{1,2}(?:\.\d+)?)\s*[,;]\s*(-?\d{1,3}(?:\.\d+)?)(?![\d.])/;
 const DMS_RE =
   /(\d{1,2})\D+(\d{1,2})\D+(\d{1,2}(?:\.\d+)?)\D*([NS])\D+(\d{1,3})\D+(\d{1,2})\D+(\d{1,2}(?:\.\d+)?)\D*([EW])/i;
 
@@ -40,5 +40,7 @@ export function clusterCoordinates(coordinates: Coordinates, meters: number): st
 }
 
 export function parseCoordinateInput(value: string): Coordinates | undefined {
-  return parseCoordinates(value.trim());
+  const input = value.trim();
+  const match = input.match(DD_PAIR_RE) ?? input.match(DMS_RE);
+  return match?.[0] === input ? parseCoordinates(input) : undefined;
 }

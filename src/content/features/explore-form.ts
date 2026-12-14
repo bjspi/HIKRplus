@@ -1,13 +1,10 @@
+import { escapeHtml as esc } from "../../shared/html";
 import { t } from "../../shared/i18n";
 import { sendMessage } from "../../shared/messages";
 import type { ExtensionSettings } from "../../shared/types";
 import type { HikrFeature } from "../feature-types";
 
 const FORM_KEY = "hikr.ext.explore.form";
-
-function esc(value: string): string {
-  return value.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch] ?? ch));
-}
 
 function newPresetId(): string {
   return `preset_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
@@ -73,7 +70,7 @@ function renderPresetPicker(form: HTMLFormElement, initialSettings: ExtensionSet
     if (preset) restoreForm(form, preset.fields);
   });
 
-  wrapper.addEventListener("click", async (event) => {
+  async function handlePresetClick(event: MouseEvent) {
     const target = event.target as HTMLElement;
     if (target.closest("[data-hikr-search-preset-save]")) {
       const name = prompt(t("search_preset_name_prompt"), "");
@@ -110,6 +107,9 @@ function renderPresetPicker(form: HTMLFormElement, initialSettings: ExtensionSet
       settings = response.settings;
       draw();
     }
+  }
+  wrapper.addEventListener("click", (event) => {
+    void handlePresetClick(event).catch((error) => alert(String(error)));
   });
 }
 
@@ -130,12 +130,12 @@ function attachCoordGeocode(coords: HTMLInputElement): void {
 
   let timer: number | undefined;
   let seq = 0;
-  function hide() { list.hidden = true; list.innerHTML = ""; }
+  function hide() { window.clearTimeout(timer); seq++; list.hidden = true; list.innerHTML = ""; }
 
   const isRawCoords = (q: string) => /^-?\d+[.,]\d+\s*,\s*-?\d+[.,]\d+$/.test(q.trim());
 
   coords.addEventListener("input", () => {
-    window.clearTimeout(timer);
+    hide();
     const query = coords.value.trim();
     if (isRawCoords(query) || query.length < 3) { hide(); return; }
     const s = ++seq;
@@ -149,7 +149,7 @@ function attachCoordGeocode(coords: HTMLInputElement): void {
           `<li><button type="button" data-lat="${item.coordinates.lat}" data-lng="${item.coordinates.lng}">${esc(item.displayName)}</button></li>`
         ).join("");
         list.hidden = false;
-      } catch { hide(); }
+      } catch { if (s === seq) hide(); }
     }, 600);
   });
 
@@ -182,7 +182,7 @@ function renderLocationPicker(form: HTMLFormElement, settings: ExtensionSettings
   const entries = [...settings.savedLocations].sort((a, b) => a.name.localeCompare(b.name));
   const hasEntries = entries.length > 0;
   const optionsHtml = entries
-    .map((entry) => `<option value="${entry.coordinates}">${entry.name} (${entry.coordinates})</option>`)
+    .map((entry) => `<option value="${esc(entry.coordinates)}">${esc(entry.name)} (${esc(entry.coordinates)})</option>`)
     .join("");
 
   wrapper.innerHTML = `
@@ -212,7 +212,6 @@ function renderLocationPicker(form: HTMLFormElement, settings: ExtensionSettings
 export const exploreFormFeature: HikrFeature = {
   id: "exploreFormRestore",
   title: "Explore Form Restore",
-  defaultEnabled: true,
   matchesPage: (context) => context.hasExploreForm,
   run({ settings }) {
     const form = document.querySelector<HTMLFormElement>('form[action*="filter.php"]');

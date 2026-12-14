@@ -1,4 +1,4 @@
-import { detectPageContext } from "../shared/url";
+import { currentTourUrls, detectPageContext } from "../shared/url";
 import { sendMessage } from "../shared/messages";
 import { devLog, setDevLogging } from "../shared/dev-log";
 import { detectLocaleFromBrowser, setLocale } from "../shared/i18n";
@@ -104,7 +104,7 @@ async function boot(): Promise<void> {
     const action = button.dataset.hikrAction;
     if (action === "enrich") {
       void import("./features/tour-details").then(({ enrichVisibleTours }) =>
-        enrichVisibleTours(page.tourUrls, true, { waypointGmapsLinks: settings.ui.waypointGmapsLinks })
+        enrichVisibleTours(currentTourUrls(), true, settings)
       );
     }
     if (action === "options") {
@@ -116,11 +116,6 @@ async function boot(): Promise<void> {
     if (action === "filter") {
       void import("./features/listing-filter").then(({ openListingFilterMenu }) => openListingFilterMenu(context));
     }
-  });
-  chrome.runtime.onMessage.addListener((message: { type?: string; action?: string }) => {
-    if (message.type !== "HIKR_CONTENT_ACTION" || !message.action) return;
-    const button = document.querySelector<HTMLButtonElement>(`[data-hikr-action="${message.action}"]`);
-    button?.click();
   });
 }
 

@@ -10,8 +10,6 @@ export interface FeatureContext {
 export interface HikrFeature {
   id: keyof ExtensionSettings["features"];
   title: string;
-  defaultEnabled: boolean;
   matchesPage(context: PageContext): boolean;
   run(context: FeatureContext): Promise<void> | void;
-  cleanup?(): Promise<void> | void;
 }

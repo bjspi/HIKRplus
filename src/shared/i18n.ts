@@ -691,10 +691,6 @@ export function setLocale(locale: Locale): void {
   currentLocale = STRINGS[locale] ? locale : "de";
 }
 
-export function getLocale(): Locale {
-  return currentLocale;
-}
-
 export function detectLocaleFromBrowser(): Locale {
   const candidates: string[] = [];
   if (typeof navigator !== "undefined") {

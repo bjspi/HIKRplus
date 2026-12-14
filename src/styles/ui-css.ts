@@ -173,14 +173,14 @@ button, input, select { font: inherit; }
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
-.section, .popup-card {
+.section {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 18px 20px;
   box-shadow: 0 1px 2px rgba(42, 36, 34, 0.03);
 }
-.section h2, .popup-card h2 {
+.section h2 {
   margin: 0 0 14px;
   font-size: 11px;
   letter-spacing: 0.08em;
@@ -419,40 +419,6 @@ button, input, select { font: inherit; }
 .saved-location-row button[data-save-location]:hover {
   background: #1a1513;
   color: #fff;
-}
-.popup {
-  width: 360px;
-  min-height: 360px;
-  background: var(--bg);
-}
-.popup .hero {
-  padding: 14px 16px 12px;
-}
-.popup .hero-logo-wide { height: 26px; }
-.popup .hero-tagline { font-size: 12px; }
-.popup .content {
-  width: auto;
-  margin: 12px;
-  gap: 10px;
-}
-.popup-card { padding: 14px 16px; }
-.popup-card p { margin: 4px 0; }
-.popup-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-top: 4px;
-}
-.popup-actions .btn {
-  background: var(--surface);
-  color: var(--ink);
-  border-color: var(--line-strong);
-  font-weight: 500;
-}
-.popup-actions .btn:hover:not(:disabled) {
-  border-color: var(--accent-soft);
-  color: var(--accent-strong);
-  background: var(--surface-soft);
 }
 @media (max-width: 760px) {
   .grid { grid-template-columns: 1fr; }

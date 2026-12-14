@@ -5,7 +5,6 @@ import { annotateWaypointAnchors } from "./waypoint-gmaps-links";
 export const hoverPreviewFeature: HikrFeature = {
   id: "hoverPreview",
   title: "Hover Preview",
-  defaultEnabled: true,
   matchesPage: (context) => context.isTopFrame,
   run({ root, settings }) {
     if (document.querySelector(".hikr-ext-preview-overlay")) return;

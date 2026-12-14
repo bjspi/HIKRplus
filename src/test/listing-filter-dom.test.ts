@@ -1,6 +1,6 @@
+import { DEFAULT_LISTING_FILTER_STATE } from "../shared/listing-filter";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  DEFAULT_LISTING_FILTER_STATE,
   applyListingFilter,
   collectListingMetadata,
   initializeListingFilter,

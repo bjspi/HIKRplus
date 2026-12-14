@@ -30,7 +30,8 @@ async function tx<T>(storeName: StoreName, mode: IDBTransactionMode, fn: (store:
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(storeName, mode);
     const request = fn(transaction.objectStore(storeName));
-    request.onsuccess = () => resolve(request.result);
+    transaction.oncomplete = () => resolve(request.result);
+    transaction.onabort = () => reject(transaction.error);
     request.onerror = () => reject(request.error);
     transaction.onerror = () => reject(transaction.error);
   });
@@ -60,13 +61,11 @@ async function count(store: StoreName): Promise<number> {
 export const cache = {
   putTour: (tour: TourCacheRecord) => put("tours", tour),
   getTour: (id: string) => get<TourCacheRecord>("tours", id),
-  getAllTours: () => getAll<TourCacheRecord>("tours"),
   putWaypoint: (waypoint: WaypointCacheRecord) => put("waypoints", waypoint),
   getWaypoint: (id: string) => get<WaypointCacheRecord>("waypoints", id),
   getAllWaypoints: () => getAll<WaypointCacheRecord>("waypoints"),
   putRoute: (route: RouteCacheEntry) => put("routes", route),
   getRoute: (id: string) => get<RouteCacheEntry>("routes", id),
-  getAllRoutes: () => getAll<RouteCacheEntry>("routes"),
   async clearAll() {
     await Promise.all(STORES.map((store) => clear(store)));
   },

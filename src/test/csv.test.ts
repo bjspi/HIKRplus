@@ -30,10 +30,16 @@ describe("excel export", () => {
           missingFields: []
         }
       ],
+      routes: [
+        { id: "route:ors:driving-car:cell:47,10", provider: "ors", mode: "driving-car",
+          start: { lat: 48, lng: 11 }, startCell: "cell", target: { lat: 47.1, lng: 10.2 },
+          fetchedAt: 1, expiresAt: 2, distanceMeters: 9000, durationSeconds: 900,
+          distanceText: "9 km", durationText: "15min" }
+      ],
       waypoints: [
         {
-          id: "Start_1",
-          url: "https://www.hikr.org/dir/Start_1",
+          id: "1",
+          url: "https://www.hikr.org/dir/Alias_1",
           name: "Start",
           coordinates: { lat: 47.1, lng: 10.2 },
           parsedAt: 1,
@@ -64,6 +70,8 @@ describe("excel export", () => {
     expect(dataRow.join(",")).toContain("47.1");
     expect(dataRow.join(",")).toContain("10.2");
     expect(dataRow).toContain("Start");
+    expect(dataRow[headers.indexOf("Fahrtstrecke")]).toBe("9 km");
+    expect(dataRow[headers.indexOf("Fahrtdauer")]).toBe("15min");
     for (const [label, value] of [["Hochtouren", "WS+"], ["Klettern", "II"], ["Ski", "ZS"], ["Mountainbike", "WS"], ["Klettersteig", "K2+"], ["Eisklettern", "WI3"], ["Schneeschuh", "WT2"]]) {
       expect(dataRow[headers.indexOf(label)]).toBe(value);
     }

@@ -1,176 +1,36 @@
-import { SAC_FILTER_STEPS, MOUNTAINBIKE_FILTER_STEPS, CLIMB_FILTER_STEPS, HIKE_FILTER_STEPS,
-  VIA_FERRATA_FILTER_STEPS, ICE_CLIMBING_FILTER_STEPS, SNOWSHOE_FILTER_STEPS } from "../../shared/difficulty";
+import { CLIMB_FILTER_STEPS, HIKE_FILTER_STEPS } from "../../shared/difficulty";
+import {
+  DEFAULT_LISTING_FILTER_STATE, DRIVE_FILTER_STEPS, EXTRA_GRADE_FILTERS, clampIndex, coerceState,
+  isFilterActive, matchesFilter, visibleFilterState, type ListingFilterState, type ListingValues,
+  type GradeStep, type FilterResult
+} from "../../shared/listing-filter";
 import { resolveFilterVisibility, resolveFilterSliderRanges, SLIDER_SCALES, type SliderKey, type FilterSliderRangeInput, type FilterVisibility } from "../../shared/filter-settings";
 import { SETTINGS_KEY } from "../../shared/settings";
-import { collectHikrTourUrls } from "../../shared/url";
+import { mainListingCards } from "../../shared/url";
 import type { FeatureContext } from "../feature-types";
 import { EVT_TOURS_APPENDED, onPipelineChange } from "../pipeline-status";
-import { EVT_TOUR_GRADES_CHANGED, readCardGradeRanks } from "../sort-data";
+import { EVT_TOUR_GRADES_CHANGED, hasDriveData, readCardGradeRanks } from "../sort-data";
 import { ensureEnrichmentPipeline } from "./tour-details";
 
-export { CLIMB_FILTER_STEPS, HIKE_FILTER_STEPS } from "../../shared/difficulty";
-
-interface GradeStep {
-  label: string;
-  value: number;
-}
-
-export interface ListingFilterState {
-  hikeMin: number;
-  hikeMax: number;
-  hideMissingHike: boolean;
-  climbMin: number;
-  climbMax: number;
-  hideMissingClimb: boolean;
-  mountaineeringMin: number;
-  mountaineeringMax: number;
-  hideMissingMountaineering: boolean;
-  excludeMountaineering: boolean;
-  skiMin: number;
-  skiMax: number;
-  hideMissingSki: boolean;
-  excludeSki: boolean;
-  mountainbikeMin: number;
-  mountainbikeMax: number;
-  hideMissingMountainbike: boolean;
-  excludeMountainbike: boolean;
-  viaFerrataMin: number;
-  viaFerrataMax: number;
-  hideMissingViaFerrata: boolean;
-  excludeViaFerrata: boolean;
-  iceClimbingMin: number;
-  iceClimbingMax: number;
-  hideMissingIceClimbing: boolean;
-  excludeIceClimbing: boolean;
-  snowshoeMin: number;
-  snowshoeMax: number;
-  hideMissingSnowshoe: boolean;
-  excludeSnowshoe: boolean;
-  driveMin: number;
-  driveMax: number;
-  hideMissingDrive: boolean;
-  geodataOnly: boolean;
-  persist: boolean;
-}
-
-export interface ListingMetadata {
+interface ListingMetadata extends ListingValues {
   card: HTMLElement;
   footer?: HTMLElement;
   group: HTMLElement[];
-  hikeGrade: number;
-  climbGrade: number;
-  mountaineeringGrade: number;
-  skiGrade: number;
-  mountainbikeGrade: number;
-  viaFerrataGrade: number;
-  iceClimbingGrade: number;
-  snowshoeGrade: number;
-  driveDuration: number;
-  geodataCount: number | undefined;
 }
-
-interface FilterResult {
-  visible: boolean;
-  unknown: boolean;
-}
-
-const EXTRA_GRADE_FILTERS = [
-  { key: "mountaineering", label: "Hochtouren", tours: "Hochtouren", min: "mountaineeringMin", max: "mountaineeringMax", hide: "hideMissingMountaineering", exclude: "excludeMountaineering", grade: "mountaineeringGrade", steps: SAC_FILTER_STEPS },
-  { key: "ski", label: "Ski", tours: "Skitouren", min: "skiMin", max: "skiMax", hide: "hideMissingSki", exclude: "excludeSki", grade: "skiGrade", steps: SAC_FILTER_STEPS },
-  { key: "mountainbike", label: "Mountainbike", tours: "Mountainbiketouren", min: "mountainbikeMin", max: "mountainbikeMax", hide: "hideMissingMountainbike", exclude: "excludeMountainbike", grade: "mountainbikeGrade", steps: MOUNTAINBIKE_FILTER_STEPS },
-  { key: "via-ferrata", label: "Klettersteig", tours: "Klettersteigtouren", min: "viaFerrataMin", max: "viaFerrataMax", hide: "hideMissingViaFerrata", exclude: "excludeViaFerrata", grade: "viaFerrataGrade", steps: VIA_FERRATA_FILTER_STEPS },
-  { key: "ice-climbing", label: "Eisklettern", tours: "Eisklettertouren", min: "iceClimbingMin", max: "iceClimbingMax", hide: "hideMissingIceClimbing", exclude: "excludeIceClimbing", grade: "iceClimbingGrade", steps: ICE_CLIMBING_FILTER_STEPS },
-  { key: "snowshoe", label: "Schneeschuh", tours: "Schneeschuhtouren", min: "snowshoeMin", max: "snowshoeMax", hide: "hideMissingSnowshoe", exclude: "excludeSnowshoe", grade: "snowshoeGrade", steps: SNOWSHOE_FILTER_STEPS }
-] as const;
-
-function driveStep(minutes: number): GradeStep {
-  if (minutes < 60) return { label: `${minutes} min`, value: minutes };
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return { label: rest ? `${hours} h ${rest}` : `${hours} h`, value: minutes };
-}
-
-export const DRIVE_FILTER_STEPS: GradeStep[] = [
-  ...Array.from({ length: 13 }, (_, index) => driveStep(index * 5)),
-  ...Array.from({ length: 24 }, (_, index) => driveStep(70 + index * 10))
-];
-
-export const DEFAULT_LISTING_FILTER_STATE: ListingFilterState = {
-  hikeMin: 0,
-  hikeMax: HIKE_FILTER_STEPS.length - 1,
-  hideMissingHike: false,
-  climbMin: 0,
-  climbMax: CLIMB_FILTER_STEPS.length - 1,
-  hideMissingClimb: false,
-  mountaineeringMin: 0,
-  mountaineeringMax: SAC_FILTER_STEPS.length - 1,
-  hideMissingMountaineering: false,
-  excludeMountaineering: false,
-  skiMin: 0,
-  skiMax: SAC_FILTER_STEPS.length - 1,
-  hideMissingSki: false,
-  excludeSki: false,
-  mountainbikeMin: 0,
-  mountainbikeMax: MOUNTAINBIKE_FILTER_STEPS.length - 1,
-  hideMissingMountainbike: false,
-  excludeMountainbike: false,
-  viaFerrataMin: 0,
-  viaFerrataMax: VIA_FERRATA_FILTER_STEPS.length - 1,
-  hideMissingViaFerrata: false,
-  excludeViaFerrata: false,
-  iceClimbingMin: 0,
-  iceClimbingMax: ICE_CLIMBING_FILTER_STEPS.length - 1,
-  hideMissingIceClimbing: false,
-  excludeIceClimbing: false,
-  snowshoeMin: 0,
-  snowshoeMax: SNOWSHOE_FILTER_STEPS.length - 1,
-  hideMissingSnowshoe: false,
-  excludeSnowshoe: false,
-  driveMin: 0,
-  driveMax: DRIVE_FILTER_STEPS.length - 1,
-  hideMissingDrive: false,
-  geodataOnly: false,
-  persist: false
-};
 
 const FADE_MS = 180;
 const STORAGE_KEY = "hikr.ext.listingFilter.state";
 
 let state: ListingFilterState = { ...DEFAULT_LISTING_FILTER_STATE };
-let toursAppendedListenerInstalled = false;
 let pipelineListenerInstalled = false;
 let activeContext: FeatureContext | undefined;
 let settingsListenerInstalled = false;
-
-function visibleFilterState(value: ListingFilterState): ListingFilterState {
-  const visible = resolveFilterVisibility(activeContext?.settings.filters);
-  const next = { ...value };
-  for (const filter of EXTRA_GRADE_FILTERS) {
-    if (visible[filter.key]) continue;
-    next[filter.min] = DEFAULT_LISTING_FILTER_STATE[filter.min];
-    next[filter.max] = DEFAULT_LISTING_FILTER_STATE[filter.max];
-    next[filter.hide] = false;
-    next[filter.exclude] = false;
-  }
-  for (const [key, min, max, hide] of [
-    ["hike", "hikeMin", "hikeMax", "hideMissingHike"],
-    ["climb", "climbMin", "climbMax", "hideMissingClimb"],
-    ["drive", "driveMin", "driveMax", "hideMissingDrive"]
-  ] as const) {
-    if (visible[key]) continue;
-    next[min] = DEFAULT_LISTING_FILTER_STATE[min];
-    next[max] = DEFAULT_LISTING_FILTER_STATE[max];
-    next[hide] = false;
-  }
-  if (!visible.geodata) next.geodataOnly = false;
-  return next;
-}
 
 export function updateListingFilterVisibility(filters?: Partial<FilterVisibility>, ranges: FilterSliderRangeInput | undefined = activeContext?.settings.filterSliderRanges): void {
   if (!activeContext) return;
   activeContext.settings.filters = resolveFilterVisibility(filters);
   activeContext.settings.filterSliderRanges = resolveFilterSliderRanges(ranges);
-  state = visibleFilterState(state);
+  state = visibleFilterState(state, activeContext.settings.filters);
   syncPersistedState();
   const menu = activeContext.root.querySelector<HTMLElement>(".hikr-ext-listing-filter-menu");
   if (menu) {
@@ -187,56 +47,6 @@ function installSettingsListener(): void {
       resolveFilterSliderRanges(changes[SETTINGS_KEY].newValue?.filterSliderRanges));
   });
   settingsListenerInstalled = true;
-}
-
-function isFilterActive(value: ListingFilterState): boolean {
-  return EXTRA_GRADE_FILTERS.some((filter) => value[filter.exclude] || value[filter.hide]
-    || value[filter.min] !== DEFAULT_LISTING_FILTER_STATE[filter.min]
-    || value[filter.max] !== DEFAULT_LISTING_FILTER_STATE[filter.max])
-    || value.geodataOnly
-    || value.hideMissingHike
-    || value.hideMissingClimb
-    || value.hideMissingDrive
-    || value.hikeMin !== DEFAULT_LISTING_FILTER_STATE.hikeMin
-    || value.hikeMax !== DEFAULT_LISTING_FILTER_STATE.hikeMax
-    || value.climbMin !== DEFAULT_LISTING_FILTER_STATE.climbMin
-    || value.climbMax !== DEFAULT_LISTING_FILTER_STATE.climbMax
-    || value.driveMin !== DEFAULT_LISTING_FILTER_STATE.driveMin
-    || value.driveMax !== DEFAULT_LISTING_FILTER_STATE.driveMax;
-}
-
-function cloneDefaultState(): ListingFilterState {
-  return { ...DEFAULT_LISTING_FILTER_STATE };
-}
-
-function clampIndex(value: unknown, max: number, fallback: number): number {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.max(0, Math.min(Math.round(n), max));
-}
-
-function coerceState(value: Partial<ListingFilterState> | undefined): ListingFilterState {
-  const next: ListingFilterState = {
-    ...DEFAULT_LISTING_FILTER_STATE,
-    hikeMin: clampIndex(value?.hikeMin, HIKE_FILTER_STEPS.length - 1, DEFAULT_LISTING_FILTER_STATE.hikeMin),
-    hikeMax: clampIndex(value?.hikeMax, HIKE_FILTER_STEPS.length - 1, DEFAULT_LISTING_FILTER_STATE.hikeMax),
-    hideMissingHike: Boolean(value?.hideMissingHike),
-    climbMin: clampIndex(value?.climbMin, CLIMB_FILTER_STEPS.length - 1, DEFAULT_LISTING_FILTER_STATE.climbMin),
-    climbMax: clampIndex(value?.climbMax, CLIMB_FILTER_STEPS.length - 1, DEFAULT_LISTING_FILTER_STATE.climbMax),
-    hideMissingClimb: Boolean(value?.hideMissingClimb),
-    driveMin: clampIndex(value?.driveMin, DRIVE_FILTER_STEPS.length - 1, DEFAULT_LISTING_FILTER_STATE.driveMin),
-    driveMax: clampIndex(value?.driveMax, DRIVE_FILTER_STEPS.length - 1, DEFAULT_LISTING_FILTER_STATE.driveMax),
-    hideMissingDrive: Boolean(value?.hideMissingDrive),
-    geodataOnly: Boolean(value?.geodataOnly),
-    persist: Boolean(value?.persist)
-  };
-  for (const filter of EXTRA_GRADE_FILTERS) {
-    next[filter.min] = clampIndex(value?.[filter.min], filter.steps.length - 1, DEFAULT_LISTING_FILTER_STATE[filter.min]);
-    next[filter.max] = clampIndex(value?.[filter.max], filter.steps.length - 1, DEFAULT_LISTING_FILTER_STATE[filter.max]);
-    next[filter.hide] = Boolean(value?.[filter.hide]);
-    next[filter.exclude] = Boolean(value?.[filter.exclude]);
-  }
-  return next;
 }
 
 function loadPersistedState(): ListingFilterState | undefined {
@@ -324,30 +134,6 @@ function listingMetadataFor(card: HTMLElement): CachedListingMetadata {
   return cached;
 }
 
-// Main-body listing cards only. hikr.org reuses the `.content-list` class for the
-// right-column "In der Nähe" sidebar (wrapped in `.menu_right` / `#menu_rs_swiss`),
-// so a document-wide `.content-list` sweep would wrongly mute/hide those sidebar
-// entries and skew the visible/total count. We exclude by ancestry rather than scope
-// to a positive main container: a missing/renamed positive container would fail
-// *closed* (zero listings), whereas exclusion fails *open* (no sidebar -> unchanged
-// behaviour) and can never hide a real main listing, since `.menu_right` /
-// `#menu_rs_swiss` is by definition the sidebar. Every listing-filter DOM collection
-// routes through here so "main listings only" is a single enforced rule.
-function mainListingCards(root: ParentNode = document): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>(".content-list")]
-    .filter((card) => !card.closest(".menu_right, #menu_rs_swiss"));
-}
-
-function ensureFilterEnrichment(context: FeatureContext): void {
-  // The filter may open after pagination has already appended more cards.
-  // Include those URLs too, even if their badges currently hide the cards.
-  const tourUrls = [...new Set([
-    ...context.page.tourUrls,
-    ...mainListingCards().flatMap((card) => collectHikrTourUrls(card, context.page.url))
-  ])];
-  if (tourUrls.length > 0) ensureEnrichmentPipeline({ ...context, page: { ...context.page, tourUrls } });
-}
-
 export function collectListingMetadata(root: ParentNode = document): ListingMetadata[] {
   return mainListingCards(root).map((card) => {
     const ranks = readCardGradeRanks(card);
@@ -367,100 +153,17 @@ export function collectListingMetadata(root: ParentNode = document): ListingMeta
   });
 }
 
-function minValue(steps: GradeStep[], index: number): number {
-  return steps[Math.max(0, Math.min(index, steps.length - 1))].value;
-}
-
-function hasMainDriveData(): boolean {
-  return mainListingCards().some((card) => card.dataset.hikrDriveDuration !== undefined);
-}
-
 function driveSectionAvailable(context: FeatureContext | undefined): boolean {
   return context?.page.pageType === "searchResults"
     || context?.page.pageType === "waypoint"
-    || hasMainDriveData();
-}
-
-function driveFilterAvailable(context: FeatureContext | undefined): boolean {
-  return driveSectionAvailable(context) && hasMainDriveData();
-}
-
-function matchesFilter(
-  meta: ListingMetadata,
-  value: ListingFilterState,
-  canFilterDrive: boolean,
-  canHideMissingDrive: boolean
-): FilterResult {
-  let unknown = false;
-  const hikeActive = value.hikeMin !== DEFAULT_LISTING_FILTER_STATE.hikeMin || value.hikeMax !== DEFAULT_LISTING_FILTER_STATE.hikeMax;
-  const climbActive = value.climbMin !== DEFAULT_LISTING_FILTER_STATE.climbMin || value.climbMax !== DEFAULT_LISTING_FILTER_STATE.climbMax;
-  const driveActive = canFilterDrive && (
-    value.driveMin !== DEFAULT_LISTING_FILTER_STATE.driveMin || value.driveMax !== DEFAULT_LISTING_FILTER_STATE.driveMax
-  );
-
-  if (hikeActive || value.hideMissingHike) {
-    if (!Number.isFinite(meta.hikeGrade)) {
-      if (value.hideMissingHike) return { visible: false, unknown: false };
-      unknown = true;
-    }
-    else if (hikeActive && (meta.hikeGrade < minValue(HIKE_FILTER_STEPS, value.hikeMin) || meta.hikeGrade > minValue(HIKE_FILTER_STEPS, value.hikeMax))) {
-      return { visible: false, unknown: false };
-    }
-  }
-
-  if (climbActive || value.hideMissingClimb) {
-    if (!Number.isFinite(meta.climbGrade)) {
-      if (value.hideMissingClimb) return { visible: false, unknown: false };
-      unknown = true;
-    }
-    else if (climbActive && (meta.climbGrade < minValue(CLIMB_FILTER_STEPS, value.climbMin) || meta.climbGrade > minValue(CLIMB_FILTER_STEPS, value.climbMax))) {
-      return { visible: false, unknown: false };
-    }
-  }
-
-  for (const filter of EXTRA_GRADE_FILTERS) {
-    if (value[filter.exclude]) {
-      if (Number.isFinite(meta[filter.grade])) return { visible: false, unknown: false };
-      continue;
-    }
-    const active = value[filter.min] !== DEFAULT_LISTING_FILTER_STATE[filter.min]
-      || value[filter.max] !== DEFAULT_LISTING_FILTER_STATE[filter.max];
-    if (!active && !value[filter.hide]) continue;
-    const grade = meta[filter.grade];
-    if (!Number.isFinite(grade)) {
-      if (value[filter.hide]) return { visible: false, unknown: false };
-      unknown = true;
-    } else if (active && (grade < minValue(filter.steps, value[filter.min]) || grade > minValue(filter.steps, value[filter.max]))) {
-      return { visible: false, unknown: false };
-    }
-  }
-
-  if (value.geodataOnly) {
-    if (meta.geodataCount === undefined) unknown = true;
-    else if (meta.geodataCount < 1) return { visible: false, unknown: false };
-  }
-
-  if ((driveActive || value.hideMissingDrive) && canHideMissingDrive) {
-    if (!Number.isFinite(meta.driveDuration)) {
-      if (value.hideMissingDrive) return { visible: false, unknown: false };
-    }
-    else if (driveActive && (meta.driveDuration < minValue(DRIVE_FILTER_STEPS, value.driveMin) || meta.driveDuration > minValue(DRIVE_FILTER_STEPS, value.driveMax))) {
-      return { visible: false, unknown: false };
-    }
-  }
-
-  return { visible: true, unknown };
+    || hasDriveData();
 }
 
 function applyElementState(el: HTMLElement, result: FilterResult): void {
-  const wasHidden = el.classList.contains("hikr-ext-listing-filter-hidden");
   el.classList.remove("hikr-ext-listing-filter-muted");
   if (!result.visible) {
+    if (el.classList.contains("hikr-ext-listing-filter-fade")) return;
     el.classList.add("hikr-ext-listing-filter-fade");
-    if (wasHidden) {
-      el.classList.add("hikr-ext-listing-filter-hidden");
-      return;
-    }
     window.setTimeout(() => {
       if (el.classList.contains("hikr-ext-listing-filter-fade")) el.classList.add("hikr-ext-listing-filter-hidden");
     }, FADE_MS);
@@ -471,10 +174,10 @@ function applyElementState(el: HTMLElement, result: FilterResult): void {
 }
 
 export function applyListingFilter(value: ListingFilterState): { visible: number; total: number } {
-  value = visibleFilterState(value);
+  value = visibleFilterState(value, activeContext?.settings.filters);
   let visible = 0;
   const listings = collectListingMetadata();
-  const canFilterDrive = driveFilterAvailable(activeContext);
+  const canFilterDrive = hasDriveData();
   const canHideMissingDrive = driveSectionAvailable(activeContext);
   for (const meta of listings) {
     const result = matchesFilter(meta, value, canFilterDrive, canHideMissingDrive);
@@ -486,7 +189,7 @@ export function applyListingFilter(value: ListingFilterState): { visible: number
 }
 
 export function resetListingFilterStateForTests(): void {
-  state = cloneDefaultState();
+  state = { ...DEFAULT_LISTING_FILTER_STATE };
   activeContext = undefined;
   updateFilterButtonState(false);
   try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
@@ -561,7 +264,7 @@ function renderMenu(menu: HTMLElement, stats = applyListingFilter(state)): void 
   const climbOutput = menu.querySelector<HTMLElement>('[data-hikr-filter-output="climb"]');
   const driveOutput = menu.querySelector<HTMLElement>('[data-hikr-filter-output="drive"]');
   const result = menu.querySelector<HTMLElement>('[data-hikr-filter-result]');
-  const canFilterDrive = driveFilterAvailable(activeContext);
+  const canFilterDrive = hasDriveData();
   if (hikeOutput) hikeOutput.textContent = rangeLabel(HIKE_FILTER_STEPS, state.hikeMin, state.hikeMax);
   if (climbOutput) climbOutput.textContent = rangeLabel(CLIMB_FILTER_STEPS, state.climbMin, state.climbMax);
   if (driveOutput) driveOutput.textContent = canFilterDrive
@@ -709,16 +412,6 @@ function menuHtml(context: FeatureContext): string {
   `;
 }
 
-function installToursAppendedListener(root: HTMLElement): void {
-  if (toursAppendedListenerInstalled) return;
-  toursAppendedListenerInstalled = true;
-  document.addEventListener(EVT_TOURS_APPENDED, () => {
-    const menu = (activeContext?.root ?? root).querySelector<HTMLElement>(".hikr-ext-listing-filter-menu");
-    const stats = applyListingFilter(state);
-    if (menu) renderMenu(menu, stats);
-  });
-}
-
 function installPipelineListener(root: HTMLElement): void {
   if (pipelineListenerInstalled) return;
   pipelineListenerInstalled = true;
@@ -727,6 +420,7 @@ function installPipelineListener(root: HTMLElement): void {
     const stats = applyListingFilter(state);
     if (menu) renderMenu(menu, stats);
   };
+  document.addEventListener(EVT_TOURS_APPENDED, refresh);
   onPipelineChange(refresh);
   document.addEventListener(EVT_TOUR_GRADES_CHANGED, refresh);
 }
@@ -734,7 +428,7 @@ function installPipelineListener(root: HTMLElement): void {
 export function openListingFilterMenu(context: FeatureContext): void {
   activeContext = context;
   installSettingsListener();
-  state = visibleFilterState(state);
+  state = visibleFilterState(state, activeContext.settings.filters);
   syncPersistedState();
   const root = context.root;
   const existing = root.querySelector<HTMLElement>(".hikr-ext-listing-filter-menu");
@@ -745,7 +439,6 @@ export function openListingFilterMenu(context: FeatureContext): void {
   if (mainListingCards().length === 0) return;
 
   root.querySelector<HTMLElement>(".hikr-ext-sort-menu")?.remove();
-  installToursAppendedListener(root);
   installPipelineListener(root);
 
   const host = root.querySelector<HTMLElement>(".hikr-ext-panel main") ?? root;
@@ -756,9 +449,9 @@ export function openListingFilterMenu(context: FeatureContext): void {
   if (buttonRow) buttonRow.insertAdjacentElement("afterend", menu);
   else host.append(menu);
   renderMenu(menu);
-  ensureFilterEnrichment(context);
+  if (context.page.tourUrls.length) ensureEnrichmentPipeline(context);
 
-  menu.addEventListener("input", (event) => {
+  const updateInput = (event: Event) => {
     const input = (event.target as HTMLElement).closest<HTMLInputElement>("input[data-hikr-filter]");
     if (!input) return;
     const key = input.dataset.hikrFilter ?? "";
@@ -785,24 +478,9 @@ export function openListingFilterMenu(context: FeatureContext): void {
     syncRange(key);
     syncPersistedState();
     renderMenu(menu);
-  });
-
-  menu.addEventListener("change", (event) => {
-    const input = (event.target as HTMLElement).closest<HTMLInputElement>('input[type="checkbox"][data-hikr-filter]');
-    if (!input) return;
-    const key = input.dataset.hikrFilter ?? "";
-    for (const filter of EXTRA_GRADE_FILTERS) {
-      if (key === `hide-missing-${filter.key}`) state[filter.hide] = input.checked;
-      if (key === `exclude-${filter.key}`) state[filter.exclude] = input.checked;
-    }
-    if (key === "geodata") state.geodataOnly = input.checked;
-    if (key === "hide-missing-hike") state.hideMissingHike = input.checked;
-    if (key === "hide-missing-climb") state.hideMissingClimb = input.checked;
-    if (key === "hide-missing-drive") state.hideMissingDrive = input.checked;
-    if (key === "persist") state.persist = input.checked;
-    syncPersistedState();
-    renderMenu(menu);
-  });
+  };
+  menu.addEventListener("input", updateInput);
+  menu.addEventListener("change", updateInput);
 
   menu.addEventListener("click", (event) => {
     const apply = (event.target as HTMLElement).closest<HTMLElement>("[data-hikr-apply-range]");
@@ -817,7 +495,7 @@ export function openListingFilterMenu(context: FeatureContext): void {
     }
     const reset = (event.target as HTMLElement).closest("[data-hikr-filter-reset]");
     if (!reset) return;
-    state = { ...cloneDefaultState(), persist: state.persist };
+    state = { ...DEFAULT_LISTING_FILTER_STATE, persist: state.persist };
     syncPersistedState();
     renderMenu(menu);
   });
@@ -828,11 +506,10 @@ export function initializeListingFilter(context: FeatureContext): void {
   installSettingsListener();
   const persisted = loadPersistedState() ?? (state.persist ? state : undefined);
   if (!persisted) return;
-  state = visibleFilterState(persisted);
+  state = visibleFilterState(persisted, activeContext.settings.filters);
   syncPersistedState();
-  installToursAppendedListener(context.root);
   installPipelineListener(context.root);
-  ensureFilterEnrichment(context);
+  if (context.page.tourUrls.length) ensureEnrichmentPipeline(context);
   if (context.root.querySelector(".hikr-ext-panel")) openListingFilterMenu(context);
   else applyListingFilter(state);
 }

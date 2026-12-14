@@ -1,9 +1,11 @@
+import { escapeHtml as esc } from "../../shared/html";
 import { sendMessage } from "../../shared/messages";
 import { buildPhotoPageUrl, buildPhotoThumbUrl, buildPhotoFullUrl, parsePhotoAnnotations } from "../../shared/photo-annotations";
-import type { AnnotatedPeak, PhotoAnnotationCache, TourCacheRecord } from "../../shared/types";
+import type { AnnotatedPeak, PhotoAnnotationCache } from "../../shared/types";
 import { devLog, devWarn } from "../../shared/dev-log";
 import type { HikrFeature } from "../feature-types";
-import { enrichVisibleTours } from "./tour-details";
+import { loadTours } from "../tour-data";
+import { currentTourUrls } from "../../shared/url";
 
 interface PeakEntry {
   peak: AnnotatedPeak;
@@ -14,10 +16,6 @@ interface PeakEntry {
 const GALLERY_CONCURRENCY = 4;  // parallele Tour-/Galerie-Seitenabrufe
 const PHOTO_CONCURRENCY   = 6;  // parallele Einzelfoto-Annotationsabrufe
 // ────────────────────────────────────────────────────────────
-
-function esc(value: string): string {
-  return value.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch] ?? ch));
-}
 
 async function fetchAnnotations(photoId: string): Promise<PhotoAnnotationCache> {
   // Check cache first (content scripts have direct chrome.storage.local access)
@@ -211,8 +209,6 @@ function openSnowLightbox(modal: HTMLElement, clickedLink: HTMLAnchorElement, ph
     // Clear while new image loads; set annotations after load so wrapper has correct size
     annotContainer.innerHTML = "";
     img.onload = () => {
-      console.log(`[HIKR:annot] photo=${pid} natural=${img.naturalWidth}x${img.naturalHeight} rendered=${img.offsetWidth}x${img.offsetHeight} wrap=${img.parentElement?.offsetWidth}x${img.parentElement?.offsetHeight}`);
-      peaks.forEach(p => { if (p.x !== undefined && p.y !== undefined) console.log(`[HIKR:annot]   peak="${p.name}" x=${p.x} y=${p.y} → left=${(p.x*100).toFixed(1)}% top=${(p.y*100).toFixed(1)}%`); });
       annotContainer.innerHTML = overlays;
     };
     img.src = buildPhotoFullUrl(pid);
@@ -263,16 +259,9 @@ async function runSnowResearch(context: Parameters<HikrFeature["run"]>[0]): Prom
   const runId = ++activeRun;
   context.log("Touren werden geladen...");
 
-  const { tours } = await enrichVisibleTours(context.page.tourUrls, false, {
-    waypointGmapsLinks: context.settings.ui.waypointGmapsLinks
-  }, GALLERY_CONCURRENCY);
+  const { tours } = await loadTours(currentTourUrls(), false, GALLERY_CONCURRENCY);
 
   if (runId !== activeRun) return;
-
-  console.log("[HIKR:snow] tours enriched:", tours.length);
-  for (const tour of tours) {
-    console.log(`[HIKR:snow] tour "${tour.title ?? tour.url}" galleryPhotoIds:`, tour.galleryPhotoIds?.length ?? "undefined", tour.galleryPhotoIds?.slice(0, 3));
-  }
 
   const jobs: Array<{ photoId: string; tourTitle: string; tourUrl: string }> = [];
   for (const tour of tours) {
@@ -282,7 +271,6 @@ async function runSnowResearch(context: Parameters<HikrFeature["run"]>[0]): Prom
   }
 
   devLog("snow", "jobs prepared", { tours: tours.length, photos: jobs.length });
-  console.log(`[HIKR:snow] total photo jobs: ${jobs.length}`);
 
   if (jobs.length === 0) {
     context.log(`Keine Galerie-Bilder gefunden (${tours.length} Touren ohne galleryPhotoIds – Cache leeren und neu laden!)`);
@@ -305,7 +293,6 @@ async function runSnowResearch(context: Parameters<HikrFeature["run"]>[0]): Prom
 export const snowResearchFeature: HikrFeature = {
   id: "snowResearch",
   title: "Schneelagenrecherche",
-  defaultEnabled: true,
   matchesPage: (context) => context.tourUrls.length > 0 && context.pageType === "searchResults",
   run(context) {
     document.addEventListener("click", (event) => {

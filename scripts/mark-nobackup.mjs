@@ -8,7 +8,9 @@ await Promise.all(
     await writeFile(
       `${directory}/.nobackup`,
       "This directory contains generated build output and should be skipped by local backup/sync tools.\n",
-      "utf8"
-    );
+      { encoding: "utf8", flag: "wx" }
+    ).catch((error) => {
+      if (error.code !== "EEXIST") throw error;
+    });
   })
 );

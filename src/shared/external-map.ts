@@ -62,7 +62,3 @@ export function externalMapUrl(coords: Coordinates, settings: ExtensionSettings)
   const href = buildHref(provider, coords.lat, coords.lng, zoom, settings.ui.externalMapCustomTemplate);
   return { href, label: LABELS[provider] ?? "Karte" };
 }
-
-export function externalMapLabel(provider: ExternalMapProvider): string {
-  return LABELS[provider] ?? "Karte";
-}

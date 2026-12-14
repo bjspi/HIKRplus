@@ -1,11 +1,12 @@
+import { displayedRoutes } from "./routes";
 import { sendMessage } from "../../shared/messages";
 import type { HikrFeature } from "../feature-types";
-import { enrichVisibleTours } from "./tour-details";
+import { loadTours } from "../tour-data";
+import { currentTourUrls } from "../../shared/url";
 
 export const excelExportFeature: HikrFeature = {
   id: "excelExport",
   title: "Excel Export",
-  defaultEnabled: true,
   matchesPage: (context) => context.tourUrls.length > 0,
   run(context) {
     document.addEventListener("click", (event) => {
@@ -14,15 +15,10 @@ export const excelExportFeature: HikrFeature = {
       void (async () => {
         try {
           context.log("Excel wird erstellt...");
-          const { tours, waypoints } = await enrichVisibleTours(context.page.tourUrls, false, {
-            waypointGmapsLinks: context.settings.ui.waypointGmapsLinks
-          });
-          const response = await sendMessage({ type: "EXPORT_EXCEL", request: { tours, waypoints, filename: "HIKR_TOUREN.xlsx" } });
-          if ("ok" in response && !response.ok) {
-            context.log(`Excel Fehler: ${(response as { ok: false; error: string }).error}`);
-          } else {
-            context.log(`Excel exportiert (${tours.length} Touren) → Downloads-Ordner`);
-          }
+          const { tours, waypoints } = await loadTours(currentTourUrls(), true);
+          if (!tours.length) { context.log("Keine Touren zum Exportieren"); return; }
+          await sendMessage({ type: "EXPORT_EXCEL", request: { tours, waypoints, routes: displayedRoutes() } });
+          context.log(`Excel exportiert (${tours.length} Touren) → Downloads-Ordner`);
         } catch (error) {
           context.log(`Excel Fehler: ${String(error)}`);
         }

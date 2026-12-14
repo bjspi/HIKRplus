@@ -1,3 +1,4 @@
+import { escapeHtml } from "../shared/html";
 import { externalMapUrl } from "../shared/external-map";
 import { t } from "../shared/i18n";
 import { DIFFICULTY_FIELDS, DIFFICULTY_LABELS } from "../shared/difficulty";
@@ -22,13 +23,11 @@ export function injectStyle(css: string, id = "hikr-ext-style"): void {
 }
 
 function tourUrlMatches(href: string, url: string): boolean {
-  return href.replace(/\/$/, "") === url.replace(/\/$/, "");
+  return href.split(/[?#]/, 1)[0].replace(/\/$/, "") === url.replace(/\/$/, "");
 }
 
 export function findTourContainer(url: string): HTMLElement | undefined {
-  const anchors = [...document.querySelectorAll<HTMLAnchorElement>("a[href]")].filter((item) => tourUrlMatches(item.href, url));
-  // Prefer text links over image-only links so we land in the right cell/container
-  const anchor = anchors.find((item) => Boolean(item.textContent?.trim())) ?? anchors[0];
+  const anchor = findTourHeadline(url);
   if (!anchor) return undefined;
   const card = anchor.closest<HTMLElement>(".content-list") ?? undefined;
   return card ?? anchor.parentElement ?? undefined;
@@ -65,16 +64,6 @@ export function ensureTourPlaceholder(parent: HTMLElement, tourUrl: string): HTM
   return placeholder;
 }
 
-export function appendOnce(parent: HTMLElement, className: string, html: string): HTMLElement {
-  const existing = parent.querySelector<HTMLElement>(`.${className}`);
-  if (existing) return existing;
-  const wrapper = document.createElement("div");
-  wrapper.className = className;
-  wrapper.innerHTML = html;
-  parent.append(wrapper);
-  return wrapper;
-}
-
 export function getBrowserLocation(): Promise<Coordinates | undefined> {
   if (!navigator.geolocation) return Promise.resolve(undefined);
   return new Promise((resolve) => {
@@ -84,10 +73,6 @@ export function getBrowserLocation(): Promise<Coordinates | undefined> {
       { maximumAge: 10 * 60 * 1000, timeout: 5000 }
     );
   });
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch] ?? ch));
 }
 
 function ellipsize(value: string, maxLength: number): string {

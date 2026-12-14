@@ -1,27 +1,8 @@
+import { loadWaypoint } from "../waypoints";
 import { externalMapUrl } from "../../shared/external-map";
-import { sendMessage } from "../../shared/messages";
-import { parseHtml, parseWaypointDocument } from "../../shared/parser";
 import type { ExtensionSettings, WaypointCacheRecord } from "../../shared/types";
-import { getWaypointId, isWaypointUrl, normalizeHikrUrl } from "../../shared/url";
+import { isWaypointUrl, normalizeHikrUrl } from "../../shared/url";
 import type { HikrFeature } from "../feature-types";
-
-export async function loadWaypoint(url: string): Promise<WaypointCacheRecord | undefined> {
-  const id = getWaypointId(url);
-  try {
-    const { waypoint } = await sendMessage<{ waypoint: WaypointCacheRecord | undefined }>({ type: "GET_CACHED_WAYPOINT", id });
-    if (waypoint) return waypoint;
-  } catch {}
-  try {
-    const { html } = await sendMessage<{ html: string }>({ type: "FETCH_HIKR_PAGE", url });
-    const record = parseWaypointDocument(parseHtml(html, url), url);
-    if (record.name || record.coordinates) {
-      await sendMessage({ type: "PUT_CACHED_WAYPOINT", waypoint: record }).catch(() => undefined);
-    }
-    return record;
-  } catch {
-    return undefined;
-  }
-}
 
 function appendLink(doc: Document, anchor: HTMLAnchorElement, href: string, title: string): void {
   if (anchor.nextElementSibling?.classList.contains("hikr-ext-gmaps-link")) return;
@@ -60,7 +41,6 @@ export async function annotateWaypointAnchors(root: Document | Element, settings
 export const waypointGmapsLinksFeature: HikrFeature = {
   id: "siteStyles",
   title: "Waypoint GMaps Links",
-  defaultEnabled: true,
   matchesPage: (context) => context.waypointUrls.length > 0,
   async run({ settings }) {
     if (!settings.ui.waypointGmapsLinks) return;

@@ -223,7 +223,11 @@ export function parseWaypointDocument(documentRef: Document, url: string): Waypo
 }
 
 export function parseHtml(html: string, url: string): Document {
-  return new DOMParser().parseFromString(html, "text/html");
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const base = doc.createElement("base");
+  base.href = url;
+  doc.head.prepend(base);
+  return doc;
 }
 
 export interface PizEntry {

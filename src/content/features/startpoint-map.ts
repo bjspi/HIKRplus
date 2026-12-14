@@ -1,12 +1,12 @@
+import { loadWaypoint } from "../waypoints";
+import { escapeHtml as esc } from "../../shared/html";
 import L from "leaflet";
 import { devLog, devWarn } from "../../shared/dev-log";
-import { sendMessage } from "../../shared/messages";
-import { parseHtml, parseWaypointDocument } from "../../shared/parser";
-import { collectHikrTourUrls, collectVisibleListingTourUrls, getWaypointId } from "../../shared/url";
 import type { MapPoint, TourCacheRecord, WaypointCacheRecord } from "../../shared/types";
 import { detailHtml } from "../dom";
 import type { HikrFeature } from "../feature-types";
-import { enrichVisibleTours } from "./tour-details";
+import { loadTours } from "../tour-data";
+import { currentTourUrls } from "../../shared/url";
 
 let activeMap: L.Map | undefined;
 let activeMapRun = 0;
@@ -33,43 +33,6 @@ function hideMapBackdrop(): void {
 interface StartpointMapPoint extends MapPoint {
   tour?: TourCacheRecord;
   waypoint?: WaypointCacheRecord;
-}
-
-function currentListingCards(): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>(".content-list")].filter((card) =>
-    !card.classList.contains("hikr-ext-listing-filter-hidden")
-    && !card.classList.contains("hikr-ext-listing-filter-fade")
-  );
-}
-
-function collectCurrentTourUrls(): string[] {
-  if (!document.querySelector(".content-list")) return collectHikrTourUrls(document, location.href);
-  return collectVisibleListingTourUrls(document, location.href);
-}
-
-function esc(value: string): string {
-  return value.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch] ?? ch));
-}
-
-async function loadWaypoint(url: string): Promise<WaypointCacheRecord | undefined> {
-  const id = getWaypointId(url);
-  try {
-    const { waypoint } = await sendMessage<{ waypoint: WaypointCacheRecord | undefined }>({ type: "GET_CACHED_WAYPOINT", id });
-    if (waypoint) return waypoint;
-  } catch (error) {
-    devWarn("map", "GET_CACHED_WAYPOINT failed", { url, id, error });
-  }
-  try {
-    const { html } = await sendMessage<{ html: string }>({ type: "FETCH_HIKR_PAGE", url });
-    const record = parseWaypointDocument(parseHtml(html, url), url);
-    if (record.name || record.coordinates) {
-      await sendMessage({ type: "PUT_CACHED_WAYPOINT", waypoint: record }).catch(() => undefined);
-    }
-    return record;
-  } catch (error) {
-    devWarn("map", "FETCH/parse waypoint failed", { url, id, error });
-    return undefined;
-  }
 }
 
 function tileLayer(context: Parameters<HikrFeature["run"]>[0]) {
@@ -212,7 +175,6 @@ function createMap(container: HTMLElement, context: Parameters<HikrFeature["run"
 export const startpointMapFeature: HikrFeature = {
   id: "startpointMap",
   title: "Startpoint Map",
-  defaultEnabled: true,
   matchesPage: (context) => context.tourUrls.length > 0 || context.waypointUrls.length > 0,
   run(context) {
     document.addEventListener("click", (event) => {
@@ -231,22 +193,19 @@ export const startpointMapFeature: HikrFeature = {
         const map = createMap(container, context);
         const points: StartpointMapPoint[] = [];
         try {
-          const currentTourUrls = collectCurrentTourUrls();
+          const urls = currentTourUrls();
           devLog("map", "open", {
             pageType: context.page.pageType,
             bootTours: context.page.tourUrls.length,
-            currentTours: currentTourUrls.length,
+            currentTours: urls.length,
             listingCards: document.querySelectorAll(".content-list").length,
-            currentListingCards: currentListingCards().length,
             bootWaypoints: context.page.waypointUrls.length
           });
-          if (currentTourUrls.length > 0) {
-            const { tours } = await enrichVisibleTours(currentTourUrls, false, {
-              waypointGmapsLinks: context.settings.ui.waypointGmapsLinks
-            });
+          if (urls.length > 0) {
+            const { tours } = await loadTours(urls, false);
             if (runId !== activeMapRun || activeMap !== map) return;
             devLog("map", "enriched tours", {
-              requested: currentTourUrls.length,
+              requested: urls.length,
               parsed: tours.length,
               withoutStartWaypoint: tours.filter((tour) => !tour.startWaypointUrl).length
             });
@@ -258,7 +217,7 @@ export const startpointMapFeature: HikrFeature = {
                 devWarn("map", "tour without start waypoint", { tourUrl: tour.url, title: tour.title, missingFields: tour.missingFields });
                 continue;
               }
-              const waypoint = tour.startWaypointUrl ? await loadWaypoint(tour.startWaypointUrl) : undefined;
+              const waypoint = await loadWaypoint(tour.startWaypointUrl);
               if (runId !== activeMapRun || activeMap !== map) return;
               const point = pointFromTour(tour, waypoint);
               if (point) points.push(point);
@@ -269,7 +228,7 @@ export const startpointMapFeature: HikrFeature = {
                 waypointName: waypoint?.name
               });
             }
-          } else {
+          } else if (!context.page.hasListings) {
             let loaded = 0;
             for (const url of context.page.waypointUrls) {
               loaded++;

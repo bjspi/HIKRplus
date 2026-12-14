@@ -80,7 +80,6 @@ function mergeSettings(value?: Partial<ExtensionSettings>): ExtensionSettings {
     ...value,
     features: { ...DEFAULT_SETTINGS.features, ...value?.features },
     provider: {
-      // Provider-level fuel settings piggyback on this spread; no extra merge branch is needed.
       ...DEFAULT_SETTINGS.provider,
       ...value?.provider,
       apiKeys: { ...DEFAULT_SETTINGS.provider.apiKeys, ...value?.provider?.apiKeys }
@@ -93,60 +92,45 @@ function mergeSettings(value?: Partial<ExtensionSettings>): ExtensionSettings {
     sort: { ...DEFAULT_SETTINGS.sort, ...value?.sort },
     filters: resolveFilterVisibility(value?.filters),
     filterSliderRanges: resolveFilterSliderRanges(value?.filterSliderRanges),
-  tourDetailsAutoload: { ...DEFAULT_SETTINGS.tourDetailsAutoload, ...value?.tourDetailsAutoload },
-  savedLocations: value?.savedLocations ? [...value.savedLocations] : [...DEFAULT_SETTINGS.savedLocations],
-  searchPresets: value?.searchPresets ? [...value.searchPresets] : [...DEFAULT_SETTINGS.searchPresets],
-  migration: { ...DEFAULT_SETTINGS.migration, ...value?.migration }
+    tourDetailsAutoload: { ...DEFAULT_SETTINGS.tourDetailsAutoload, ...value?.tourDetailsAutoload },
+    savedLocations: value?.savedLocations ? [...value.savedLocations] : [...DEFAULT_SETTINGS.savedLocations],
+    searchPresets: value?.searchPresets ? [...value.searchPresets] : [...DEFAULT_SETTINGS.searchPresets],
+    migration: { ...DEFAULT_SETTINGS.migration, ...value?.migration }
   };
   if (merged.provider.mapProvider === "mapy" && !merged.provider.apiKeys.mapy) {
     merged.provider.mapProvider = "osm";
   }
-  // One-time migration: move existing installs off the old "gmaps" default onto nakarte.
-  // Only triggers for stored settings that still carry the previous default; runs once.
-  if (value && !merged.migration.externalMapDefaultMigratedAt && value.ui?.externalMapProvider === "gmaps") {
-    merged.ui.externalMapProvider = "nakarte";
-    merged.migration.externalMapDefaultMigratedAt = Date.now();
+  if (!Number.isFinite(merged.cache.locationClusterMeters) || merged.cache.locationClusterMeters <= 0) {
+    merged.cache.locationClusterMeters = DEFAULT_SETTINGS.cache.locationClusterMeters;
   }
   return merged;
 }
 
 export async function loadSettings(): Promise<ExtensionSettings> {
   const stored = await chrome.storage.sync.get(SETTINGS_KEY);
-  return mergeSettings(stored[SETTINGS_KEY]);
+  const settings = mergeSettings(stored[SETTINGS_KEY]);
+  // Only legacy stored defaults need migration. A new explicit choice of Google Maps must survive saving.
+  if (!settings.migration.externalMapDefaultMigratedAt && settings.ui.externalMapProvider === "gmaps") {
+    settings.ui.externalMapProvider = "nakarte";
+  }
+  return settings;
 }
 
 export async function saveSettings(settings: ExtensionSettings): Promise<void> {
-  await chrome.storage.sync.set({ [SETTINGS_KEY]: mergeSettings(settings) });
+  const next = mergeSettings(settings);
+  next.migration.externalMapDefaultMigratedAt ??= Date.now();
+  await chrome.storage.sync.set({ [SETTINGS_KEY]: next });
 }
 
-export async function patchSettings(patch: Partial<ExtensionSettings>): Promise<ExtensionSettings> {
-  const current = await loadSettings();
-  const next = mergeSettings({
-    ...current,
-    ...patch,
-    features: { ...current.features, ...patch.features },
-    provider: {
-      // Provider-level fuel settings patch through this existing spread as-is.
-      ...current.provider,
-      ...patch.provider,
-      apiKeys: { ...current.provider.apiKeys, ...patch.provider?.apiKeys }
-    },
-    cache: { ...current.cache, ...patch.cache },
-    search: { ...current.search, ...patch.search },
-    location: { ...current.location, ...patch.location },
-    ui: { ...current.ui, ...patch.ui },
-    dev: { ...current.dev, ...patch.dev },
-    sort: { ...current.sort, ...patch.sort },
-    filters: { ...current.filters, ...patch.filters },
-    filterSliderRanges: {
-      hike: { ...current.filterSliderRanges.hike, ...patch.filterSliderRanges?.hike },
-      climb: { ...current.filterSliderRanges.climb, ...patch.filterSliderRanges?.climb }
-    },
-    tourDetailsAutoload: { ...current.tourDetailsAutoload, ...patch.tourDetailsAutoload },
-    savedLocations: patch.savedLocations ?? current.savedLocations,
-    searchPresets: patch.searchPresets ?? current.searchPresets,
-    migration: { ...current.migration, ...patch.migration }
+// Options and HIKR tabs write different sections of the same sync item.
+let writes = Promise.resolve();
+export function patchSettings(patch: Partial<ExtensionSettings>): Promise<ExtensionSettings> {
+  const write = writes.then(async () => {
+    const current = await loadSettings();
+    const next = mergeSettings({ ...current, ...patch, migration: { ...current.migration, ...patch.migration } });
+    await saveSettings(next);
+    return next;
   });
-  await saveSettings(next);
-  return next;
+  writes = write.then(() => undefined, () => undefined);
+  return write;
 }

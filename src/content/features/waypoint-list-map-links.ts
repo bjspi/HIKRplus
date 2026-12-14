@@ -1,31 +1,7 @@
+import { loadWaypoint } from "../waypoints";
+import { escapeHtml as esc } from "../../shared/html";
 import { externalMapUrl } from "../../shared/external-map";
-import { sendMessage } from "../../shared/messages";
-import { parseHtml, parseWaypointDocument } from "../../shared/parser";
-import type { WaypointCacheRecord } from "../../shared/types";
-import { getWaypointId } from "../../shared/url";
 import type { HikrFeature } from "../feature-types";
-
-function esc(value: string): string {
-  return value.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch] ?? ch));
-}
-
-async function loadWaypoint(url: string): Promise<WaypointCacheRecord | undefined> {
-  const id = getWaypointId(url);
-  try {
-    const { waypoint } = await sendMessage<{ waypoint: WaypointCacheRecord | undefined }>({ type: "GET_CACHED_WAYPOINT", id });
-    if (waypoint?.coordinates) return waypoint;
-  } catch {}
-  try {
-    const { html } = await sendMessage<{ html: string }>({ type: "FETCH_HIKR_PAGE", url });
-    const waypoint = parseWaypointDocument(parseHtml(html, url), url);
-    if (waypoint.name || waypoint.coordinates) {
-      await sendMessage({ type: "PUT_CACHED_WAYPOINT", waypoint }).catch(() => undefined);
-    }
-    return waypoint;
-  } catch {
-    return undefined;
-  }
-}
 
 async function enrichWaypointList(list: HTMLDetailsElement, context: Parameters<HikrFeature["run"]>[0]): Promise<void> {
   if (!list.open || list.dataset.hikrMapLinks === "done" || list.dataset.hikrMapLinks === "loading") return;
@@ -56,7 +32,6 @@ async function enrichWaypointList(list: HTMLDetailsElement, context: Parameters<
 export const waypointListMapLinksFeature: HikrFeature = {
   id: "waypointListMapLinks",
   title: "Waypoint List Map Links",
-  defaultEnabled: true,
   matchesPage: (context) => context.tourUrls.length > 0,
   run(context) {
     document.addEventListener("toggle", (event) => {

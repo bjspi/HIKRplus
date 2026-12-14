@@ -1,12 +1,18 @@
+import { routeTargetKey } from "./route-cache";
+import { getWaypointId } from "./url";
 import * as XLSX from "xlsx";
 import type { ExcelExportRequest, RouteCacheRecord, TourCacheRecord, WaypointCacheRecord } from "./types";
 
 function findWaypoint(tour: TourCacheRecord, waypoints: WaypointCacheRecord[]): WaypointCacheRecord | undefined {
-  return waypoints.find((wp) => wp.url === tour.startWaypointUrl);
+  if (!tour.startWaypointUrl) return undefined;
+  const id = getWaypointId(tour.startWaypointUrl);
+  return waypoints.find((wp) => getWaypointId(wp.url) === id);
 }
 
-function findRoute(tour: TourCacheRecord, routes: RouteCacheRecord[] = []): RouteCacheRecord | undefined {
-  return routes.find((r) => tour.startWaypointUrl && r.id.includes(tour.id));
+function findRoute(waypoint: WaypointCacheRecord | undefined, routes: RouteCacheRecord[] = []): RouteCacheRecord | undefined {
+  const target = waypoint?.coordinates;
+  if (!target) return undefined;
+  return routes.find((route) => routeTargetKey(route.target) === routeTargetKey(target));
 }
 
 export function toursToExcel(request: ExcelExportRequest): Uint8Array {
@@ -19,7 +25,7 @@ export function toursToExcel(request: ExcelExportRequest): Uint8Array {
 
   const dataRows = request.tours.map((tour) => {
     const wp = findWaypoint(tour, request.waypoints);
-    const rt = findRoute(tour, request.routes);
+    const rt = findRoute(wp, request.routes);
     return [
       tour.title ?? "", tour.url ?? "", tour.dateOfHike ?? "",
       tour.hikingGrade ?? "", tour.mountaineeringGrade ?? "", tour.climbingGrade ?? "", tour.skiGrade ?? "", tour.mountainbikeGrade ?? "",

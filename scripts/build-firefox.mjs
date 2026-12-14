@@ -7,13 +7,13 @@
 
 import { build } from "esbuild";
 import { cp, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 const SRC = "dist";
 const DST = "dist-firefox";
 
 console.log("[firefox] Kopiere dist → dist-firefox ...");
-await cp(SRC, DST, { recursive: true, force: true });
+await cp(SRC, DST, { recursive: true, filter: (path) => basename(path) !== ".nobackup" });
 
 console.log("[firefox] Bündle Service Worker als IIFE ...");
 await build({
