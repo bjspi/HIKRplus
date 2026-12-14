@@ -3,8 +3,8 @@ import { sendMessage } from "../shared/messages";
 import { devLog, setDevLogging } from "../shared/dev-log";
 import { detectLocaleFromBrowser, setLocale } from "../shared/i18n";
 import type { ExtensionSettings } from "../shared/types";
-import { CONTENT_CSS } from "../styles/content-css";
-import { ensureRoot, injectStyle } from "./dom";
+import { applyLayout } from "./layout";
+import { ensureRoot } from "./dom";
 import { features } from "./features/registry";
 
 function isContextInvalidated(error: unknown): boolean {
@@ -69,11 +69,8 @@ async function boot(): Promise<void> {
   setLocale(settings.language ?? detectLocaleFromBrowser());
   setDevLogging(Boolean(settings.dev?.consoleLogging));
   devLog("boot", "page", page.pageType, { tours: page.tourUrls.length, waypoints: page.waypointUrls.length, url: location.href });
-  localStorage.setItem("hikr-ext-wide-layout", String(settings.ui.wideLayout));
-  injectStyle(CONTENT_CSS);
+  applyLayout(settings);
   const root = ensureRoot();
-  document.documentElement.classList.toggle("hikr-ext-wide-layout", settings.ui.wideLayout);
-  document.body.classList.toggle("hikr-ext-wide-layout", settings.ui.wideLayout);
   const context = {
     page,
     settings,

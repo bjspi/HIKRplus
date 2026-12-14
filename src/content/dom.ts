@@ -15,14 +15,6 @@ export function ensureRoot(): HTMLElement {
   return root;
 }
 
-export function injectStyle(css: string, id = "hikr-ext-style"): void {
-  if (document.getElementById(id)) return;
-  const style = document.createElement("style");
-  style.id = id;
-  style.textContent = css;
-  document.documentElement.append(style);
-}
-
 // Index the headline once per listing page. Moving cards during sorting keeps
 // the same anchors; the first lookup on a newly appended page refreshes the index.
 const headlines = new Map<string, HTMLAnchorElement>();

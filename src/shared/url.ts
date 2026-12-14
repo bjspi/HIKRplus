@@ -1,7 +1,7 @@
 import type { PageContext, PageType } from "./types";
 
 const TOUR_RE = /^https:\/\/www\.hikr\.org\/tour\/post\d+\.html(?:[?#]|$)/i;
-const WAYPOINT_RE = /^https:\/\/www\.hikr\.org\/dir\/[^/"'?#\s]+\/?$/i;
+const WAYPOINT_RE = /^https:\/\/www\.hikr\.org\/dir\/(?!tag\/?$)[^/"'?#\s]+\/?$/i;
 const REGION_RE = /^\/region\d+\.html$/i;
 // Any path ending in /tour/ is a tour listing — the global list (/tour/), a region's
 // list (/region1179/tour/), a user's list (/leute/…/tour/), incl. ?skip= pagination.
@@ -88,7 +88,7 @@ export function isAutoRoutePageType(pageType: PageType): boolean {
   return AUTO_ROUTE_PAGE_TYPES.has(pageType);
 }
 
-function detectPageType(url: URL, documentRef: Document): PageType {
+export function detectPageType(url: URL, documentRef: Document): PageType {
   if (url.pathname.includes("/filter.php")) return url.search ? "searchResults" : "explore";
   if (/\/tour\/post\d+\.html/i.test(url.pathname)) return "tour";
   // A region's tour list (/region127/tour/, incl. ?skip= / ?post_sort_dir= pages)

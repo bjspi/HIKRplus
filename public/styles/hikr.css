@@ -1,0 +1,259 @@
+/* HIKR owns the page background, header, navigation, titles and listing cards.
+   Only adapt the report and search controls inside the original page. */
+/* The outer three-by-three table is an image frame around the actual trip data. */
+.hikr-tour #contentmain_swiss .content > table:has(table.fiche_rando) > tbody > tr:not(:nth-child(2)),
+.hikr-tour #contentmain_swiss .content > table:has(table.fiche_rando) > tbody > tr > td:empty {
+  display: none;
+}
+.hikr-tour #contentmain_swiss table.fiche_rando {
+  border: 1px solid #ddd;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+.hikr-tour #contentmain_swiss table.fiche_rando > tbody > tr > td {
+  border: none;
+  padding: 7px 15px;
+  text-align: left;
+  vertical-align: top;
+  font: 14px/1.5 Arial, Helvetica, sans-serif;
+  color: #333;
+  overflow-wrap: anywhere;
+}
+.hikr-tour #contentmain_swiss table.fiche_rando > tbody > tr + tr > td {
+  border-top: 1px solid #ddd;
+}
+.hikr-tour #contentmain_swiss table.fiche_rando > tbody > tr > td.fiche_rando_b {
+  width: 24%;
+  background: #f7f7f7;
+  color: #444;
+  font-size: 13px;
+  font-weight: 640;
+}
+.hikr-tour #contentmain_swiss td.fiche_rando ul {
+  margin: 0;
+  padding: 0;
+}
+.hikr-tour #contentmain_swiss td.fiche_rando li {
+  padding: 2px 0;
+  line-height: 1.55;
+}
+.hikr-tour #contentmain_swiss td.fiche_rando li img { margin-right: 4px; }
+.hikr-tour #contentmain_swiss #main_text.main_text {
+  max-width: 82ch !important;
+  margin: 4px auto 24px;
+  padding: 0;
+  text-align: left;
+  font-size: 17px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.hikr-tour #main_text :is(p, li) { font: inherit; }
+.hikr-tour #main_text img { max-width: 100%; height: auto; }
+.hikr-tour #minimap_total { border-radius: 12px; }
+
+/* Reserve one stats line and the waypoint summary during enrichment. */
+.hikr-search.hikr-reserve-details #contentmain_swiss .content-list-intern_div::before {
+  content: "";
+  display: block;
+  height: 48px;
+}
+.hikr-search #contentmain_swiss div.hikr-ext-tour-pending { min-height: 40px; }
+
+/* Search controls. Keep the existing field names, keyboard navigation and popups. */
+.hikr-search #contentmain_swiss .explain {
+  color: #666;
+  font: 14px/1.5 Arial, Helvetica, sans-serif;
+  margin: 0 0 16px;
+  padding: 0;
+}
+.hikr-search #contentmain_swiss form[action*="filter.php"] {
+  --picker-height: 82px;
+  --picker-gap: 14px;
+  font: 14px/1.5 Arial, Helvetica, sans-serif;
+  color: #333;
+}
+.hikr-search #contentmain_swiss form[action*="filter.php"] > h3.title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0;
+  color: #555;
+  font: 600 17px/1.4 Arial, Helvetica, sans-serif;
+}
+.hikr-search #contentmain_swiss form[action*="filter.php"] > h3.title::after {
+  content: "";
+  background: #ddd;
+  flex: 1;
+  height: 1px;
+}
+.hikr-search #contentmain_swiss form[action*="filter.php"] > :is(br,.hr) {
+  display: none;
+}
+.hikr-search #contentmain_swiss form[action*="filter.php"] :is(.div13, .div14, .div15, td) {
+  color: #333;
+  font: 14px/1.5 Arial, Helvetica, sans-serif;
+}
+.hikr-search #contentmain_swiss form[action*="filter.php"] :is(div.div13, tr:first-child .div13) {
+  font-size: 13px;
+  font-weight: 620;
+  margin-bottom: 4px;
+}
+.hikr-search #contentmain_swiss form[action*="filter.php"] .exp {
+  color: #666;
+  font: 12px/1.4 Arial, Helvetica, sans-serif;
+  margin-left: 6px;
+}
+.hikr-search #contentmain_swiss form[action*="filter.php"] :is(input[type="text"], input[type="button"], select) {
+  box-sizing: border-box;
+  min-height: 35px;
+  max-width: 100%;
+  border-radius: 7px;
+  border: 1px solid #c7c7c7;
+  padding: 6px 9px;
+  color: #333;
+  background-color: white;
+  font: 14px/1.4 Arial, Helvetica, sans-serif;
+  vertical-align: middle;
+}
+.hikr-search #contentmain_swiss form[action*="filter.php"] input[type="text"][size="30"] {
+  width: min(330px, 100%);
+}
+.hikr-search #contentmain_swiss form[action*="filter.php"] :is(select,input,button):focus-visible {
+  outline: 3px solid #0091ee38;
+  outline-offset: 1px;
+  border-color: var(--hikr-link);
+}
+.hikr-search #contentmain_swiss form[action*="filter.php"] input[type="checkbox"] {
+  accent-color: var(--hikr-link);
+  vertical-align: middle;
+}
+.hikr-search #contentmain_swiss form[action*="filter.php"] :is(label[for^="m_"],input[type="button"]) {
+  display: inline-block;
+  cursor: pointer;
+  padding: 4px 6px;
+}
+.hikr-search #contentmain_swiss form[action*="filter.php"] input[type="submit"] {
+  background: var(--hikr-link);
+  color: white;
+  padding: 10px 32px;
+  min-width: 156px;
+  margin-top: 12px;
+  border: 0;
+  border-radius: 9px;
+  font: 650 15px/1.4 Arial, Helvetica, sans-serif;
+  cursor: pointer;
+}
+.hikr-search #contentmain_swiss form[action*="filter.php"] input[type="submit"]:hover {
+  background: #103a52;
+}
+.hikr-search #contentmain_swiss :is(.hikr-ext-search-presets, .hikr-ext-saved-locations) {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+  background: #f7f7f7;
+  border: 1px solid #ddd;
+  border-radius: 7px;
+  min-height: var(--picker-height);
+  max-width: 100%;
+  padding: 10px 14px;
+  margin: 0 0 var(--picker-gap);
+}
+.hikr-search :is(.hikr-ext-search-presets-field, .hikr-ext-saved-locations-field) {
+  min-width: 0;
+  flex: 1 1 260px;
+  gap: 4px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.hikr-search #contentmain_swiss select.hikr-ext-form-select {
+  background-position: calc(100% - 15px) center, calc(100% - 10px) center;
+  padding-right: 28px;
+}
+.hikr-search #contentmain_swiss .hikr-ext-form-button {
+  min-height: 35px;
+  border-color: #c7c7c7;
+  color: var(--hikr-link);
+  font: 600 13px/1.4 Arial, Helvetica, sans-serif;
+  border-radius: 7px;
+}
+.hikr-search #contentmain_swiss [data-hikr-search-preset-delete] { color: var(--hikr-accent-strong); }
+
+/* Reserve the two extension toolbars until their controls are mounted. */
+.hikr-search.hikr-presets form[action*="filter.php"]:not(:has(> .hikr-ext-search-presets))::before,
+.hikr-search.hikr-locations form[action*="filter.php"] > div:has(#co):not(:has(+ .hikr-ext-saved-locations))::after {
+  content: "";
+  display: block;
+  background: #f7f7f7;
+  border-radius: 7px;
+  height: var(--picker-height);
+}
+@media (max-width: 720px) {
+  .hikr-tour #contentmain_swiss table.fiche_rando > tbody > tr > td { padding: 7px; }
+  .hikr-tour #contentmain_swiss table.fiche_rando > tbody > tr > td.fiche_rando_b { width: 30%; }
+  .hikr-search #contentmain_swiss form[action*="filter.php"] table { max-width: 100%; }
+  .hikr-search #contentmain_swiss form[action*="filter.php"] td { white-space: normal; }
+  .hikr-search #contentmain_swiss form[action*="filter.php"] input[type="submit"] { width: 100%; }
+}
+@media (max-width: 620px) {
+  .hikr-search #contentmain_swiss form[action*="filter.php"] { --picker-height: 126px; }
+  .hikr-search :is(.hikr-ext-search-presets-field, .hikr-ext-saved-locations-field) { flex-basis: 100%; }
+  .hikr-search #contentmain_swiss form[action*="filter.php"] table:has(#mi) {
+    table-layout: fixed;
+    width: 100%;
+  }
+  .hikr-search #contentmain_swiss form[action*="filter.php"] table:has(#mi) td {
+    overflow-wrap: anywhere;
+    padding-left: 3px !important;
+  }
+  .hikr-search #contentmain_swiss form[action*="filter.php"] :is(input[size="4"], select) {
+    padding-inline: 5px;
+  }
+}
+
+/* Keep the report navigation reachable alongside the draggable tools. */
+@media (min-width: 981px) {
+  .hikr-tour #page #menu_rs_swiss {
+    position: sticky;
+    align-self: flex-start;
+    top: var(--hikr-nav-top, 16px);
+  }
+}
+@media (min-width: 1140px) {
+  .hikr-tour #contentmain_swiss td.fiche_rando ul:has(> li:nth-child(8)) {
+    columns: 2 300px;
+    column-gap: 22px;
+  }
+  .hikr-tour #contentmain_swiss td.fiche_rando li { break-inside: avoid; }
+}
+
+/* The Explore form has an empty sidebar. Use that space for two field columns. */
+@media (min-width: 1180px) {
+  html.hikr-search.hikr-ext-wide-layout #page:has(form[action*="filter.php"]) #menu_rs_swiss:not(:has(.content-right > *)) {
+    display: none;
+  }
+  .hikr-search #contentmain_swiss .content-center:has(> form[action*="filter.php"]) {
+    container-type: inline-size;
+  }
+}
+@container (min-width: 1080px) {
+  .hikr-search #contentmain_swiss form[action*="filter.php"] {
+    column-count: 2;
+    column-gap: 48px;
+    column-rule: 1px solid #ddd;
+  }
+  .hikr-search #contentmain_swiss form[action*="filter.php"] > div { break-inside: avoid; }
+  .hikr-search #contentmain_swiss form[action*="filter.php"] > h3.title:nth-of-type(3) {
+    break-before: column;
+    margin-top: 0;
+  }
+  .hikr-search #contentmain_swiss form[action*="filter.php"] > .hikr-ext-search-presets,
+  .hikr-search.hikr-presets form[action*="filter.php"]::before {
+    column-span: all;
+    margin-bottom: 20px;
+  }
+  .hikr-search #contentmain_swiss form[action*="filter.php"] > h3.title:first-of-type { margin-top: 0; }
+}

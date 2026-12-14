@@ -1,5 +1,5 @@
-export const CONTENT_CSS = `
 :root {
+  --hikr-link: #164b69;
   --hikr-bg: #fbfaf8;
   --hikr-surface: #ffffff;
   --hikr-surface-soft: #faf8f6;
@@ -25,105 +25,6 @@ export const CONTENT_CSS = `
 html:has(#hikr-ext-root),
 body:has(#hikr-ext-root) {
   overflow-x: clip;
-}
-body.hikr-ext-wide-layout {
-  min-width: 0 !important;
-}
-body.hikr-ext-wide-layout #page,
-body.hikr-ext-wide-layout #wrap,
-body.hikr-ext-wide-layout #wrapper,
-body.hikr-ext-wide-layout #container,
-body.hikr-ext-wide-layout #content,
-body.hikr-ext-wide-layout #content_swiss,
-body.hikr-ext-wide-layout #contentmain,
-body.hikr-ext-wide-layout #contentmain_swiss {
-  box-sizing: border-box !important;
-}
-body.hikr-ext-wide-layout #page,
-body.hikr-ext-wide-layout #wrap,
-body.hikr-ext-wide-layout #wrapper,
-body.hikr-ext-wide-layout #container,
-body.hikr-ext-wide-layout #content,
-body.hikr-ext-wide-layout #content_swiss,
-body.hikr-ext-wide-layout #contentmain {
-  width: min(1480px, calc(100vw - 48px)) !important;
-  max-width: min(1480px, calc(100vw - 48px)) !important;
-}
-body.hikr-ext-wide-layout #page {
-  display: flex !important;
-  flex-wrap: wrap !important;
-  align-items: flex-start !important;
-  gap: 0 14px !important;
-}
-body.hikr-ext-wide-layout #page > #header,
-body.hikr-ext-wide-layout #page > .hr,
-body.hikr-ext-wide-layout #page > #cleardiv,
-body.hikr-ext-wide-layout #page > #footer,
-body.hikr-ext-wide-layout #page > .pnav,
-body.hikr-ext-wide-layout #page > .mnav {
-  flex: 0 0 100% !important;
-  width: 100% !important;
-  max-width: 100% !important;
-}
-body.hikr-ext-wide-layout #page > br { display: none !important; }
-body.hikr-ext-wide-layout #page > div[style*="display:flex"],
-body.hikr-ext-wide-layout #page > div[style*="display: flex"] {
-  flex: 0 0 100% !important;
-  width: 100% !important;
-  display: flex !important;
-  flex-direction: row !important;
-  align-items: flex-start !important;
-  gap: 14px !important;
-}
-body.hikr-ext-wide-layout #contentmain_swiss {
-  flex: 1 1 calc(100% - 334px) !important;
-  width: auto !important;
-  max-width: none !important;
-  min-width: 0 !important;
-  float: none !important;
-  margin: 0 !important;
-  box-sizing: border-box !important;
-}
-body.hikr-ext-wide-layout #menu_rs_swiss {
-  flex: 0 0 320px !important;
-  width: 320px !important;
-  max-width: 320px !important;
-  float: none !important;
-  margin: 0 !important;
-  box-sizing: border-box !important;
-}
-body.hikr-ext-wide-layout #contentmain_swiss > div,
-body.hikr-ext-wide-layout #contentmain_swiss .content,
-body.hikr-ext-wide-layout #contentmain_swiss .content-center,
-body.hikr-ext-wide-layout #contentmain_swiss .main_text {
-  width: auto !important;
-  max-width: 100% !important;
-  box-sizing: border-box !important;
-}
-body.hikr-ext-wide-layout #contentmain_swiss table.fiche_rando {
-  width: 100% !important;
-}
-body.hikr-ext-wide-layout .content-list,
-body.hikr-ext-wide-layout .content-list-intern_div {
-  max-width: 100% !important;
-  box-sizing: border-box !important;
-}
-body.hikr-ext-wide-layout .content-list > div,
-body.hikr-ext-wide-layout .content-list-intern_div > div {
-  max-width: 100% !important;
-  box-sizing: border-box !important;
-}
-@media (max-width: 980px) {
-  body.hikr-ext-wide-layout #page {
-    display: block !important;
-  }
-  body.hikr-ext-wide-layout #contentmain_swiss,
-  body.hikr-ext-wide-layout #menu_rs_swiss {
-    width: 100% !important;
-    max-width: 100% !important;
-    float: none !important;
-    flex: none !important;
-  }
 }
 .hikr-ext-panel {
   position: fixed;
@@ -742,11 +643,11 @@ body.hikr-ext-wide-layout .content-list-intern_div > div {
 }
 div.hikr-ext-tour-details:not(.hikr-ext-tour-inline) {
   display: flow-root;
-  color: #344340;
+  color: #354451;
   font: 12px/1.5 system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
-#contentmain_swiss .content-list:has(.hikr-ext-tour-details) {
+#contentmain_swiss .content-list {
   padding: 9px 0 4px;
   border-top: 1px solid var(--hikr-line);
 }
@@ -755,7 +656,7 @@ div.hikr-ext-tour-details:not(.hikr-ext-tour-inline) {
   object-fit: cover;
 }
 #contentmain_swiss .content-list-intern strong > a[href*="/tour/post"] {
-  color: #164b69;
+  color: var(--hikr-link);
   font: 650 15px/1.35 system-ui, sans-serif;
 }
 #contentmain_swiss .content-list-intern strong > a[href*="/tour/post"]:hover {
@@ -772,7 +673,7 @@ div.hikr-ext-tour-details > .hikr-ext-stats {
 }
 div.hikr-ext-tour-details > .hikr-ext-stats > .hikr-ext-sep { display: none; }
 div.hikr-ext-tour-details > .hikr-ext-stats > span:not(.hikr-ext-sep) {
-  background: #edf4f2;
+  background: #f2f5f8;
   border-radius: 5px;
   padding: 1px 5px;
   white-space: normal;
@@ -819,7 +720,7 @@ li[id^="item_"] span.hikr-ext-tour-inline .hikr-ext-stats {
   animation: hikr-ext-skel 1.6s ease-in-out infinite;
   opacity: 0.45;
 }
-.hikr-ext-tour-pending::before { content: " · "; color: #999; }
+span.hikr-ext-tour-pending::before { content: " · "; color: #999; }
 @keyframes hikr-ext-skel {
   0% { background-position: 0% 0; }
   100% { background-position: 200% 0; }
@@ -1772,4 +1673,3 @@ a.hikr-ext-snow-peak-name:hover { text-decoration: underline; }
 .hikr-ext-snow-annotation--active::after {
   border-top-color: rgba(170,35,20,0.88);
 }
-`;

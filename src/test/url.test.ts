@@ -24,6 +24,7 @@ describe("url helpers", () => {
       <a href="/tour/post12345.html?x=1#top">Tour</a>
       <a href="https://www.hikr.org/tour/post12345.html">Duplicate</a>
       <a href="/dir/Test_123/?foo=bar">Waypoint</a>
+      <a href="/dir/tag/">Geo-Tags</a>
       <a href="mailto:test@example.com">Mail</a>
     `;
 

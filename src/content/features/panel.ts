@@ -2,6 +2,7 @@ import { FOSSGIS, isFossgis } from "../../shared/fossgis";
 import { escapeHtml as esc } from "../../shared/html";
 import { t } from "../../shared/i18n";
 import { isAutoRoutePageType } from "../../shared/url";
+import { positionTourNavigation } from "../layout";
 import type { HikrFeature } from "../feature-types";
 
 export const panelFeature: HikrFeature = {
@@ -84,9 +85,25 @@ export const panelFeature: HikrFeature = {
     `;
     root.append(panel);
     setupPanelLayout(panel);
+    const sidebar = isTour ? document.querySelector<HTMLElement>("#menu_rs_swiss") : null;
+    const positionNav = () => {
+      if (!sidebar) return;
+      const tools = panel.getBoundingClientRect();
+      const nav = sidebar.getBoundingClientRect();
+      const overlaps = tools.right > nav.left && tools.left < nav.right;
+      const below = overlaps && tools.top < window.innerHeight / 2;
+      positionTourNavigation(below ? tools.bottom + VIEWPORT_MARGIN : 2 * VIEWPORT_MARGIN);
+    };
+    if (sidebar) {
+      panel.addEventListener("pointerup", positionNav);
+      panel.addEventListener("pointercancel", positionNav);
+      window.addEventListener("resize", positionNav);
+    }
     // Filters and sort menus can expand after initial positioning.
     new ResizeObserver(() => {
-      if (!panel.classList.contains("hikr-ext-panel-dragging")) reclamp(panel);
+      if (panel.classList.contains("hikr-ext-panel-dragging")) return;
+      reclamp(panel);
+      positionNav();
     }).observe(panel);
   }
 };

@@ -28,6 +28,15 @@
       "matches": [
         "https://www.hikr.org/*"
       ],
+      "exclude_matches": [
+        "https://www.hikr.org/gallery/photo*",
+        "https://www.hikr.org/edit_rando.php*"
+      ],
+      "css": [
+        "styles/content.css",
+        "styles/layout.css",
+        "styles/hikr.css"
+      ],
       "js": [
         "early-content.js"
       ],
