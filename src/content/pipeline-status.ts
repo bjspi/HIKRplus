@@ -70,14 +70,3 @@ export function onPipelineChange(fn: () => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
-
-// Clears all counters, the started flag and listeners. Used by tests, and as
-// insurance if the content script is ever re-run without a full page reload (stale
-// counters would otherwise make isIdle() lie).
-export function resetPipeline(): void {
-  counts.pagination = 0;
-  counts.enrich = 0;
-  counts.route = 0;
-  started = false;
-  listeners.clear();
-}

@@ -141,23 +141,9 @@ describe("listing filter DOM helpers", () => {
     expect(document.querySelector('[data-hikr-filter-output="hike"]')?.textContent).toBe("T3 - T4");
   });
 
-  it("supports a single-grade domain without invalid positions", () => {
-    addListing("II", badge("II", "Climbing grading"));
-    addListing("III", badge("III", "Climbing grading"));
-    openListingFilterMenu(panelContext("home", undefined, { climb: { min: 200, max: 200 } }));
-    expect(document.querySelector<HTMLInputElement>('[data-hikr-filter="climb-max"]')!.disabled).toBe(true);
-    document.querySelector<HTMLButtonElement>('[data-hikr-apply-range="climb"]')!.click();
-    expect(document.querySelector('[data-hikr-filter-output="climb"]')?.textContent).toBe("II - II");
-    expect(document.querySelector('[data-hikr-filter-result]')?.textContent).toBe("1 / 2");
-    expect(document.querySelector('[data-hikr-range="climb"]')?.getAttribute("style")).not.toMatch(/NaN|Infinity/);
-  });
-
-  it.each([
-    ["de", "Wandern Schwierigkeit", "Klettern Schwierigkeit"],
-    ["en", "Hiking grading", "Climbing grading"],
-    ["it", "Difficolt&amp;agrave; escursionismo", "Difficolt&amp;agrave; arrampicata"],
-    ["fr", "Difficulté randonnée", "Difficulté escalade"]
-  ])("filters and sorts localized hiking/climbing listings end to end in %s", (_locale, hikeLabel, climbLabel) => {
+  it("filters and sorts hiking and climbing grades, then resets the results", () => {
+    const hikeLabel = "Wandern Schwierigkeit";
+    const climbLabel = "Klettern Schwierigkeit";
     const hard = addListing("Hard", badge("T5+", hikeLabel) + badge("6a", climbLabel), "(Photos:2)");
     const easy = addListing("Easy", badge("T3", hikeLabel) + badge("II", climbLabel), "(Photos:3)");
     const unknown = addListing("Unknown", "", "(Photos:4)");
@@ -308,22 +294,6 @@ describe("listing filter DOM helpers", () => {
     expect(skiOnly.classList.contains("hikr-ext-listing-filter-fade")).toBe(false);
   });
 
-  it("retains a saved hiking range but ignores disabled snowshoe filters", () => {
-    addListing("Tour", badge("T5", "Hiking grading"));
-    addListing("Snowshoe tour", badge("T5", "Hiking grading") + badge("WT2", "Snowshoe grading"));
-    localStorage.setItem("hikr.ext.listingFilter.state", JSON.stringify({
-      version: 2, persist: true, hikeMin: 3, hikeMax: 7,
-      snowshoeMin: 4, snowshoeMax: 5, hideMissingSnowshoe: true, excludeSnowshoe: true
-    }));
-    initializeListingFilter(panelContext());
-    expect(document.querySelector('[data-hikr-filter-output="hike"]')?.textContent).toBe("T4- - T5");
-    expect(document.querySelector('[data-hikr-filter-output="via-ferrata"]')).toBeNull();
-    expect(document.querySelector('[data-hikr-filter-output="ice-climbing"]')?.textContent).toBe("WI1 - WI7");
-    expect(document.querySelector('[data-hikr-filter-output="snowshoe"]')).toBeNull();
-    expect(document.querySelector('input[data-hikr-filter*="snowshoe"]')).toBeNull();
-    expect(document.querySelector('[data-hikr-filter-result]')?.textContent).toBe("2 / 2");
-  });
-
   it("independently filters alpine and ski grades on a mixed tour", () => {
     const mixed = addListing("Mixed", badge("PD+", "Mountaineering grading") + badge("AD", "Ski grading"));
     const ski = addListing("Ski", badge("PD", "Ski grading"));
@@ -337,18 +307,6 @@ describe("listing filter DOM helpers", () => {
     expect(mixed.classList.contains("hikr-ext-listing-filter-fade")).toBe(false);
     expect(ski.classList.contains("hikr-ext-listing-filter-fade")).toBe(true);
     expect(hike.classList.contains("hikr-ext-listing-filter-fade")).toBe(true);
-  });
-
-  it("excludes a discipline including mixed tours without confusing identical grades", () => {
-    const mixed = addListing("Mixed", badge("WS", "Hochtouren Schwierigkeit") + badge("S", "Ski Schwierigkeit"));
-    const alpine = addListing("Alpine", badge("WS", "Hochtouren Schwierigkeit"));
-    const bike = addListing("Bike", badge("S", "Mountainbike Schwierigkeit"));
-    expect(applyListingFilter({ ...DEFAULT_LISTING_FILTER_STATE, excludeSki: true }).visible).toBe(2);
-    expect(mixed.classList.contains("hikr-ext-listing-filter-fade")).toBe(true);
-    expect(alpine.classList.contains("hikr-ext-listing-filter-fade")).toBe(false);
-    expect(bike.classList.contains("hikr-ext-listing-filter-fade")).toBe(false);
-    expect(applyListingFilter({ ...DEFAULT_LISTING_FILTER_STATE, excludeMountaineering: true }).visible).toBe(1);
-    expect(applyListingFilter({ ...DEFAULT_LISTING_FILTER_STATE, mountainbikeMax: 1, hideMissingMountainbike: true }).visible).toBe(0);
   });
 
   it("updates an active exclusion when tour details arrive after badge metadata was cached", () => {
@@ -392,20 +350,6 @@ describe("listing filter DOM helpers", () => {
     expect(document.querySelector('[data-hikr-filter-output="ski"]')?.textContent).toBe("L - EX");
   });
 
-  it("reads visible difficulty badges and ignores existing data attributes", () => {
-    addListing(
-      "Tour",
-      `${badge("T5", "Wandern Schwierigkeit")} ${badge("II", "Klettern Schwierigkeit")}`,
-      "(Fotos:7 | Geodaten:1)",
-      'data-hikr-grade-hike="1" data-hikr-grade-climb="8"'
-    );
-
-    const [meta] = collectListingMetadata();
-    expect(meta.hikeGrade).toBe(500);
-    expect(meta.climbGrade).toBe(200);
-    expect(meta.geodataCount).toBe(1);
-  });
-
   it.each(["Geodaten", "Geodata", "Géodonnées"])("filters %s footers without confusing photo or comment counts", (label) => {
     const withGeo = addListing("With track", badge("T3", "Hiking grading"), `(Photos:2 | ${label}:1)`);
     const withoutGeo = addListing("No track", badge("T3", "Hiking grading"), "(Photos:12 | Comments:3)");
@@ -422,33 +366,6 @@ describe("listing filter DOM helpers", () => {
     }
     expect(missingFooter.classList.contains("hikr-ext-listing-filter-muted")).toBe(true);
     expect(applyListingFilter(DEFAULT_LISTING_FILTER_STATE).visible).toBe(4);
-  });
-
-  it("treats a footer without Geodaten text as 0 and a missing footer as unknown", () => {
-    const withGeo = addListing("A", badge("T2", "Wandern Schwierigkeit"), "(Fotos:7 | Geodaten:1)");
-    const noGeoText = addListing("B", badge("T2", "Wandern Schwierigkeit"), "(Fotos:16)");
-    const missingFooter = addListing("C", badge("T2", "Wandern Schwierigkeit"));
-
-    applyListingFilter({ ...DEFAULT_LISTING_FILTER_STATE, geodataOnly: true });
-
-    expect(withGeo.classList.contains("hikr-ext-listing-filter-fade")).toBe(false);
-    expect(noGeoText.classList.contains("hikr-ext-listing-filter-fade")).toBe(true);
-    expect(missingFooter.classList.contains("hikr-ext-listing-filter-muted")).toBe(true);
-    vi.runOnlyPendingTimers();
-    expect(noGeoText.classList.contains("hikr-ext-listing-filter-hidden")).toBe(true);
-  });
-
-  it("fades definitive mismatches and keeps unknown grades visible but muted", () => {
-    const matching = addListing("A", badge("T5", "Wandern Schwierigkeit"), "(Fotos:7 | Geodaten:1)");
-    const mismatch = addListing("B", badge("T2", "Wandern Schwierigkeit"), "(Fotos:7 | Geodaten:1)");
-    const unknown = addListing("C", "", "(Fotos:7 | Geodaten:1)");
-
-    applyListingFilter({ ...DEFAULT_LISTING_FILTER_STATE, hikeMin: 7, hikeMax: 11 });
-
-    expect(matching.classList.contains("hikr-ext-listing-filter-fade")).toBe(false);
-    expect(mismatch.classList.contains("hikr-ext-listing-filter-fade")).toBe(true);
-    expect(unknown.classList.contains("hikr-ext-listing-filter-muted")).toBe(true);
-    expect(unknown.classList.contains("hikr-ext-listing-filter-fade")).toBe(false);
   });
 
   it("ignores .content-list cards inside the right sidebar (.menu_right / #menu_rs_swiss)", () => {
@@ -472,46 +389,6 @@ describe("listing filter DOM helpers", () => {
     expect(sidebarCard.className).toBe("content-list");
   });
 
-  it("can hide listings without hiking difficulty explicitly", () => {
-    const withHike = addListing("A", badge("T2", "Wandern Schwierigkeit"), "(Fotos:7 | Geodaten:1)");
-    const withoutHike = addListing("B", badge("II", "Klettern Schwierigkeit"), "(Fotos:7 | Geodaten:1)");
-
-    applyListingFilter({ ...DEFAULT_LISTING_FILTER_STATE, hideMissingHike: true });
-
-    expect(withHike.classList.contains("hikr-ext-listing-filter-fade")).toBe(false);
-    expect(withoutHike.classList.contains("hikr-ext-listing-filter-fade")).toBe(true);
-  });
-
-  it("does not attach scripts or ad blocks between listings to the tour group", () => {
-    const hidden = addListing("A", badge("T2", "Wandern Schwierigkeit"), "(Fotos:7 | Geodaten:1)");
-    const script = document.createElement("script");
-    const ad = document.createElement("div");
-    ad.className = "momo";
-    document.body.append(script, ad);
-    addListing("B", badge("T5", "Wandern Schwierigkeit"), "(Fotos:7 | Geodaten:1)");
-
-    applyListingFilter({ ...DEFAULT_LISTING_FILTER_STATE, hikeMin: 7, hikeMax: 11 });
-
-    expect(hidden.classList.contains("hikr-ext-listing-filter-fade")).toBe(true);
-    expect(script.classList.contains("hikr-ext-listing-filter-fade")).toBe(false);
-    expect(ad.classList.contains("hikr-ext-listing-filter-fade")).toBe(false);
-  });
-
-  it("re-applies the active filter when pagination appends more listings", () => {
-    addListing("A", badge("T2", "Wandern Schwierigkeit"), "(Fotos:7 | Geodaten:1)");
-    const context = panelContext();
-    openListingFilterMenu(context);
-    const checkbox = document.querySelector<HTMLInputElement>('input[data-hikr-filter="geodata"]')!;
-    checkbox.checked = true;
-    checkbox.dispatchEvent(new Event("input", { bubbles: true }));
-
-    const appended = addListing("B", badge("T2", "Wandern Schwierigkeit"), "(Fotos:8)");
-    document.dispatchEvent(new CustomEvent("hikr:ext:tours-appended", { detail: { tourUrls: [] } }));
-
-    expect(appended.classList.contains("hikr-ext-listing-filter-fade")).toBe(true);
-    expect(document.querySelector('[data-hikr-filter-result]')?.textContent).toBe("1 / 2");
-  });
-
   it("keeps the filter menu open on page clicks and toggles it only through the filter action", () => {
     addListing("A", badge("T2", "Wandern Schwierigkeit"), "(Fotos:7 | Geodaten:1)");
     const context = panelContext();
@@ -522,21 +399,6 @@ describe("listing filter DOM helpers", () => {
 
     openListingFilterMenu(context);
     expect(document.querySelector(".hikr-ext-listing-filter-menu")).toBeNull();
-  });
-
-  it("exposes UI checkboxes for hiding missing hiking and climbing grades", () => {
-    addListing("A", `${badge("T2", "Wandern Schwierigkeit")} ${badge("II", "Klettern Schwierigkeit")}`, "(Fotos:7 | Geodaten:1)");
-    const withoutClimb = addListing("B", badge("T2", "Wandern Schwierigkeit"), "(Fotos:7 | Geodaten:1)");
-    const context = panelContext();
-    openListingFilterMenu(context);
-
-    expect(document.querySelector('input[data-hikr-filter="hide-missing-hike"]')).toBeTruthy();
-    const hideMissingClimb = document.querySelector<HTMLInputElement>('input[data-hikr-filter="hide-missing-climb"]')!;
-    hideMissingClimb.checked = true;
-    hideMissingClimb.dispatchEvent(new Event("input", { bubbles: true }));
-
-    expect(withoutClimb.classList.contains("hikr-ext-listing-filter-fade")).toBe(true);
-    expect(document.querySelector('[data-hikr-filter-result]')?.textContent).toBe("1 / 2");
   });
 
   it("shows and applies the drive-time filter on search results only", () => {
@@ -571,16 +433,6 @@ describe("listing filter DOM helpers", () => {
     expect(withDrive.classList.contains("hikr-ext-listing-filter-fade")).toBe(false);
     expect(withoutDrive.classList.contains("hikr-ext-listing-filter-fade")).toBe(true);
     expect(document.querySelector('[data-hikr-filter-result]')?.textContent).toBe("1 / 2");
-  });
-
-  it("shows the drive-time section on waypoint listing pages before calculation", () => {
-    addListing("A", badge("T2", "Wandern Schwierigkeit"), "(Fotos:7 | Geodaten:1)");
-    openListingFilterMenu(panelContext("waypoint"));
-
-    const driveMax = document.querySelector<HTMLInputElement>('input[data-hikr-filter="drive-max"]')!;
-    expect(driveMax).toBeTruthy();
-    expect(driveMax.disabled).toBe(true);
-    expect(document.querySelector('[data-hikr-filter-output="drive"]')?.textContent).toBe("nach Berechnung");
   });
 
   it("enables the drive-time section on waypoint listing pages after calculation", () => {

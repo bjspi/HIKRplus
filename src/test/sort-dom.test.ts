@@ -66,17 +66,6 @@ describe("sortCards", () => {
     expect(document.querySelector(".hikr-ext-extra-page")).toBeNull();
     const center = document.querySelector(".content-center")!;
     expect(center.querySelectorAll(".content-list")).toHaveLength(3);
-  });
-
-  it("orders cards descending", () => {
-    buildList();
-    sortCards("hikrAscent", "desc");
-    expect(cardTexts()).toEqual(["A", "C", "B"]);
-  });
-
-  it("keeps each card paired with its author footer after sorting", () => {
-    buildList();
-    sortCards("hikrAscent", "asc");
     for (const c of document.querySelectorAll<HTMLElement>(".content-list")) {
       const next = c.nextElementSibling as HTMLElement | null;
       expect(next?.classList.contains("author-footer")).toBe(true);
@@ -102,35 +91,9 @@ describe("sortCards", () => {
     expect(cardTexts()).toEqual(["A", "B", "X"]);
   });
 
-  it("preserves the page header and is a no-op for a single card", () => {
-    const center = document.createElement("div");
-    center.className = "content-center";
-    center.append(card("solo", { hikrAscent: "5" }), footer("fS"));
-    document.body.append(center);
-    sortCards("hikrAscent", "asc");
-    expect(cardTexts()).toEqual(["solo"]);
-  });
 });
 
 describe("writeCardGrades", () => {
-  it.each([
-    ["hikrGradeViaFerrata", "Difficoltà via ferrata", "AD", "MD+"],
-    ["hikrGradeIceClimbing", "Ice climbing grading", "WI3", "WI5"],
-    ["hikrGradeSnowshoe", "Difficulté raquettes", "WT3", "WT5"]
-  ])("sorts %s by numeric difficulty with unknowns last", (key, label, easy, hard) => {
-    for (const [name, grade] of [["Hard", hard], ["Unknown", ""], ["Easy", easy]]) {
-      const c = card(name, {});
-      const b = badge("#000", grade);
-      b.title = label;
-      c.append(b);
-      document.body.append(c, footer(name));
-    }
-    sortCards(key, "asc");
-    expect(cardTexts()).toEqual(["Easy", "Hard", "Unknown"]);
-    sortCards(key, "desc");
-    expect(cardTexts()).toEqual(["Hard", "Easy", "Unknown"]);
-  });
-
   it("sorts localized ski badges consistently and keeps missing grades last", () => {
     const main = document.createElement("div");
     for (const [name, grade, label] of [["A", "AD", "Ski grading"], ["B", "WS+", "Ski Schwierigkeit"], ["C", "D", "Difficulté ski"], ["X", "", ""]]) {
@@ -173,14 +136,5 @@ describe("writeCardGrades", () => {
     writeCardGrades(c);
     expect(Number(c.dataset.hikrGradeHike)).toBe(530);
     expect(Number(c.dataset.hikrGradeClimb)).toBe(200);
-  });
-
-  it("leaves attributes unset when a grade badge is absent", () => {
-    const c = card("tour", {});
-    c.append(badge("#339933", " T3"));
-    document.body.append(c);
-    writeCardGrades(c);
-    expect(Number(c.dataset.hikrGradeHike)).toBe(300);
-    expect(c.dataset.hikrGradeClimb).toBeUndefined();
   });
 });

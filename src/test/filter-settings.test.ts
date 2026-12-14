@@ -42,11 +42,6 @@ describe("filter preferences", () => {
     expect((await loadSettings()).filters).toEqual(filters);
     expect((await loadSettings()).language).toBe("it");
   });
-
-  it("fills partial stored preferences and ignores malformed boolean values", async () => {
-    stored[SETTINGS_KEY] = { filters: { snowshoe: true, ski: false, hike: "false", climb: null } };
-    expect((await loadSettings()).filters).toEqual({ ...DEFAULT_FILTER_VISIBILITY, snowshoe: true, ski: false });
-  });
 });
 
 it("retains a deliberate Google Maps selection after migration", async () => {

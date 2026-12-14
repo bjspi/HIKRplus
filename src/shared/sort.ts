@@ -1,7 +1,6 @@
 // Pure, DOM-free sorting helpers shared between the content script (overlay sort
 // menu + DOM reordering) and the options page (default-sort picker). Keeping this
 // free of `document` access means it is unit-testable and safe to import anywhere.
-import { difficultyRank } from "./difficulty";
 
 export type SortDir = "asc" | "desc";
 
@@ -40,14 +39,10 @@ export function criterionLabel(key: string): string {
   return SORT_CRITERIA.find((c) => c.key === key)?.label ?? key;
 }
 
-function leadingNumber(value: string | undefined): number {
+export function parseMeters(value?: string): number {
   if (!value) return Number.NaN;
   const match = value.match(/(\d+(?:[.,]\d+)?)/);
   return match ? Number(match[1].replace(",", ".")) : Number.NaN;
-}
-
-export function parseMeters(value?: string): number {
-  return leadingNumber(value);
 }
 
 export function parseKm(value?: string): number {
@@ -63,16 +58,6 @@ export function parseDurationMinutes(value?: string): number {
   const days = value.match(/(\d+)\s*Tag/i);
   if (days) return Number(days[1]) * 24 * 60;
   return Number.NaN;
-}
-
-// T1 (easy) .. T6+ (hard); "-" is easier than plain, "+" is harder.
-export function parseHikeGrade(value?: string): number {
-  return difficultyRank("hikingGrade", value) / 100;
-}
-
-// Roman climbing grades I < II < III ...; "-" easier, "+" harder.
-export function parseClimbGrade(value?: string): number {
-  return difficultyRank("climbingGrade", value) / 100;
 }
 
 export function parseIsoDate(value?: string): number {

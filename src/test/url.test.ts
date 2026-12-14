@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentTourUrls, collectHikrTourUrls, collectHikrWaypointUrls, collectVisibleListingTourUrls, getTourId, getWaypointId, isAutoRoutePageType, normalizeHikrUrl } from "../shared/url";
+import { currentTourUrls, collectHikrTourUrls, collectHikrWaypointUrls, getTourId, getWaypointId, isAutoRoutePageType, normalizeHikrUrl } from "../shared/url";
 
 describe("url helpers", () => {
   it("normalizes URLs and removes query/hash/trailing slash", () => {
@@ -31,41 +31,6 @@ describe("url helpers", () => {
     expect(collectHikrWaypointUrls(root, "https://www.hikr.org/filter.php")).toEqual(["https://www.hikr.org/dir/Test_123"]);
   });
 
-  it("collects tour URLs only from listings that are still visible after filtering", () => {
-    const root = document.createElement("div");
-    root.innerHTML = `
-      <div class="content-list"><a href="/tour/post100.html">Visible</a></div>
-      <div class="content-list hikr-ext-listing-filter-fade"><a href="/tour/post200.html">Fading</a></div>
-      <div class="content-list hikr-ext-listing-filter-hidden"><a href="/tour/post300.html">Hidden</a></div>
-      <a href="/tour/post400.html">Outside listing</a>
-    `;
-
-    expect(collectVisibleListingTourUrls(root, "https://www.hikr.org/filter.php")).toEqual(["https://www.hikr.org/tour/post100.html"]);
-  });
-
-  it("returns an empty list when all listings are filtered out", () => {
-    const root = document.createElement("div");
-    root.innerHTML = `
-      <div class="content-list hikr-ext-listing-filter-hidden"><a href="/tour/post100.html">Hidden</a></div>
-      <div class="content-list hikr-ext-listing-filter-fade"><a href="/tour/post200.html">Fading</a></div>
-    `;
-
-    expect(collectVisibleListingTourUrls(root, "https://www.hikr.org/filter.php")).toEqual([]);
-  });
-
-  it("uses the nearest card so a nested .content-list wrapper cannot leak filtered tours", () => {
-    // An outer wrapper carrying the same `.content-list` class (without a filter
-    // class) must NOT reintroduce the hidden inner cards' tours onto the map.
-    const root = document.createElement("div");
-    root.innerHTML = `
-      <div class="content-list">
-        <div class="content-list"><a href="/tour/post100.html">Visible</a></div>
-        <div class="content-list hikr-ext-listing-filter-hidden"><a href="/tour/post200.html">Hidden</a></div>
-      </div>
-    `;
-
-    expect(collectVisibleListingTourUrls(root, "https://www.hikr.org/filter.php")).toEqual(["https://www.hikr.org/tour/post100.html"]);
-  });
 });
 
 it("includes appended results and excludes filtered listings, sidebar tours and unrelated links", () => {

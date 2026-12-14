@@ -16,19 +16,19 @@ export function parseFuelInput(raw: string): number {
   return Number.parseFloat(trimmed.replace(",", "."));
 }
 
-export function isFuelConfigValid(c: FuelConfig): boolean {
+function isFuelConfigValid(c: FuelConfig): boolean {
   return Number.isFinite(c.pricePerLitre)
     && c.pricePerLitre > 0
     && Number.isFinite(c.consumptionLPer100km)
     && c.consumptionLPer100km > 0;
 }
 
-export function computeFuelCost(distanceMeters: number, c: FuelConfig): { oneway: number; twoway: number } {
+function computeFuelCost(distanceMeters: number, c: FuelConfig): { oneway: number; twoway: number } {
   const oneway = (distanceMeters / 1000) * (c.consumptionLPer100km / 100) * c.pricePerLitre;
   return { oneway, twoway: oneway * 2 };
 }
 
-export function formatEur(value: number): string {
+function formatEur(value: number): string {
   return EUR_FORMATTER.format(value);
 }
 
