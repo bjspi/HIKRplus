@@ -21,6 +21,8 @@ HikrPlus is a browser extension that adds research tools on top: inline tour sta
 
 <br />
 
+See the [changelog](CHANGELOG.md) for recent updates and fixes.
+
 ## 🚀 Installation
 
 > The extension is not on any browser store — install it as an unpacked extension directly from a release ZIP.
