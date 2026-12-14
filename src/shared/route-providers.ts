@@ -1,9 +1,8 @@
-import type { RouteProviderId, RouteRequest, RouteResult } from "./types";
+import type { ExtensionSettings, RouteProviderId, RouteRequest, RouteResult } from "./types";
 import { devLog, devWarn } from "./dev-log";
 
-export interface RouteProvider {
-  id: RouteProviderId;
-  getRoute(input: RouteRequest): Promise<RouteResult>;
+interface RouteProvider {
+  getRoute(input: RouteRequest, settings: ExtensionSettings["provider"]): Promise<RouteResult>;
 }
 
 function formatDistance(meters: number): string {
@@ -15,6 +14,17 @@ function formatDuration(seconds: number): string {
   const hours = Math.floor(roundedMinutes / 60);
   const minutes = roundedMinutes % 60;
   return hours > 0 ? `${hours}h ${minutes}min` : `${minutes}min`;
+}
+
+export function routeResult(provider: RouteProviderId, distanceMeters: number, durationSeconds: number): RouteResult {
+  if (!Number.isFinite(distanceMeters) || distanceMeters < 0 || !Number.isFinite(durationSeconds) || durationSeconds < 0) {
+    throw new Error("Missing route distance or travel time");
+  }
+  return {
+    provider, distanceMeters, durationSeconds,
+    distanceText: formatDistance(distanceMeters),
+    durationText: formatDuration(durationSeconds)
+  };
 }
 
 function safeErrorPayload(value: unknown): unknown {
@@ -67,9 +77,8 @@ function snapRadiusSequence(hint?: number): number[] {
   return sequence.length > 0 ? sequence : [ORS_SNAP_RADII[ORS_SNAP_RADII.length - 1]!];
 }
 
-export const openRouteServiceProvider: RouteProvider = {
-  id: "ors",
-  async getRoute(input) {
+const openRouteServiceProvider: RouteProvider = {
+  async getRoute(input, settings) {
     const url = new URL("https://api.openrouteservice.org/v2/directions/driving-car/json");
     const startRadii = snapRadiusSequence(input.snapRadiiMeters?.start);
     const targetRadii = snapRadiusSequence(input.snapRadiiMeters?.target);
@@ -99,7 +108,7 @@ export const openRouteServiceProvider: RouteProvider = {
         method: "POST",
         headers: {
           Accept: "application/json",
-          Authorization: input.apiKey,
+          Authorization: settings.apiKeys.ors!,
           "Content-Type": "application/json"
         },
         body: JSON.stringify(payload)
@@ -150,11 +159,7 @@ export const openRouteServiceProvider: RouteProvider = {
       durationSeconds
     });
     return {
-      provider: "ors",
-      distanceMeters,
-      durationSeconds,
-      distanceText: formatDistance(distanceMeters),
-      durationText: formatDuration(durationSeconds),
+      ...routeResult("ors", distanceMeters, durationSeconds),
       snapRadiiMeters: {
         start: payload.radiuses[0]!,
         target: payload.radiuses[1]!
@@ -163,14 +168,13 @@ export const openRouteServiceProvider: RouteProvider = {
   }
 };
 
-export const googleRoutesProvider: RouteProvider = {
-  id: "google",
-  async getRoute(input) {
+const googleRoutesProvider: RouteProvider = {
+  async getRoute(input, settings) {
     const response = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-Goog-Api-Key": input.apiKey,
+        "X-Goog-Api-Key": settings.apiKeys.google!,
         "X-Goog-FieldMask": "routes.duration,routes.distanceMeters"
       },
       body: JSON.stringify({
@@ -186,17 +190,11 @@ export const googleRoutesProvider: RouteProvider = {
     if (!route) throw new Error("Google Routes response has no route");
     const distanceMeters = Number(route.distanceMeters);
     const durationSeconds = Number(String(route.duration ?? "0s").replace("s", ""));
-    return {
-      provider: "google",
-      distanceMeters,
-      durationSeconds,
-      distanceText: formatDistance(distanceMeters),
-      durationText: formatDuration(durationSeconds)
-    };
+    return routeResult("google", distanceMeters, durationSeconds);
   }
 };
 
-export const routeProviders: Record<RouteProviderId, RouteProvider> = {
+export const routeProviders = {
   ors: openRouteServiceProvider,
   google: googleRoutesProvider
 };

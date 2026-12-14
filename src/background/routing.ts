@@ -1,3 +1,5 @@
+import { isFossgis, routingPermission } from "../shared/fossgis";
+import { matrixRoute } from "./route-matrix";
 import { loadSettings } from "../shared/settings";
 import { sleep, DAY_MS } from "./time";
 import { cache } from "../shared/cache";
@@ -84,6 +86,12 @@ async function rememberRouteSnapRadiusHint(request: RouteRequest, settings: Awai
 
 export async function getRoute(request: RouteRequest): Promise<MessageResponse> {
   const settings = await loadSettings();
+  if (request.provider !== settings.provider.routeProvider) throw new Error("Route provider changed. Reload HIKR.");
+  if (isFossgis(request.provider)) {
+    if (!await chrome.permissions.contains(routingPermission(request.provider))) throw new Error("Routing permission missing");
+  } else if (!settings.provider.apiKeys[request.provider]) {
+    throw new Error("Routing API key missing");
+  }
   const id = routeCacheId(request, settings);
   devLog("route", "GET_ROUTE", {
     id,
@@ -112,7 +120,6 @@ export async function getRoute(request: RouteRequest): Promise<MessageResponse> 
     devLog("route", "in-flight HIT", { id });
     return routeResponseFromEntry(await pending);
   }
-  const provider = routeProviders[request.provider];
   const pendingRoute = (async () => {
     const snapHint = await getRouteSnapRadiusHint(request);
     const routeRequest = snapHint
@@ -132,16 +139,18 @@ export async function getRoute(request: RouteRequest): Promise<MessageResponse> 
         expiresAt: snapHint.expiresAt
       });
     }
-    await waitForRouteCooldown(settings);
+    if (!isFossgis(request.provider)) await waitForRouteCooldown(settings);
     devLog("route", "provider call", {
       id,
-      provider: provider.id,
+      provider: request.provider,
       start: routeRequest.start,
       target: routeRequest.target,
       snapRadiiMeters: routeRequest.snapRadiiMeters
     });
     try {
-      const result = await provider.getRoute(routeRequest);
+      const result = await (isFossgis(request.provider)
+        ? matrixRoute(request.provider, routeRequest)
+        : routeProviders[request.provider].getRoute(routeRequest, settings.provider));
       await rememberRouteSnapRadiusHint(request, settings, result.snapRadiiMeters?.target);
       const route = toRouteCacheRecord(id, routeRequest, settings, result);
       await cache.putRoute(route);

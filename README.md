@@ -96,11 +96,22 @@ Enter your starting location and the extension calculates **driving distance and
 
 **Fuel cost (€).** Enter your fuel price (€/L) and consumption (L/100 km) once in the options and the extension shows an estimated **fuel cost next to every driving distance** — one-way *and* round-trip, with a `⇄` arrow, e.g. `3,4 € ⇄ 6,8 €`. It appears on the tour cards, the short-info list cells, and as a dedicated **Spritkosten** row in the single-tour detail table. The cost only shows once both values are set; amounts are rounded to one decimal.
 
-Supports two routing backends:
+Available routing backends
+
 | Provider | Notes |
 |---|---|
 | **OpenRouteService** | Default. Free API key. Smart snap-radius retry for mountain roads. |
 | **Google Routes API** | Requires a Google Cloud key. |
+| **Valhalla** | Online via FOSSGIS, no API key. |
+| **OSRM** | Online via FOSSGIS, no API key. |
+
+#### Online routing without an API key
+
+Choose **Options → Provider → Valhalla** or **OSRM**, click **Allow access and enable**, approve the selected host and reload Hikr tabs. Each browser needs its own host grant. The extension sends start and destination coordinates to that service when calculating routes, including automatic lists. Address lookup uses Photon.
+
+Both [FOSSGIS services](https://www.fossgis.de/arbeitsgruppen/osm-server/nutzungsbedingungen/) are for occasional use. HikrPlus groups up to 20 uncached destinations sharing a start into one matrix, serializes requests across tabs and limits both services together to one request per second. Times are estimates without live traffic. Data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) ([ODbL](https://opendatacommons.org/licenses/odbl/)) · [Fix the map](https://www.openstreetmap.org/fixthemap).
+
+Select **BRouter Web ↗** for links only, or use **BRouter ↗** beside a calculated route to open [BRouter Web](https://brouter.de/brouter-web/) with the same coordinates and the fast car profile. The website calculates the route when opened. Its internal API is not public.
 
 Routes are cached for 7 days. Unroutable locations are negative-cached to avoid burning API quota.
 
@@ -128,8 +139,8 @@ Hover over any tour link, waypoint link, or user profile and a **floating previe
 
 ---
 
-### 📄 Search Pagination Auto-Load
-HIKR paginates aggressively. This extension **auto-fetches extra result pages** and appends them seamlessly to the current view. Configure how many extra pages to load per context (search results, home page, regional listings).
+### 📄 Load tours while scrolling
+Scroll near the end of the home page, search results or a tour list to load the next page. HikrPlus follows HIKR’s own next link, keeps your search criteria and skips duplicate tours. You can also use **Load more tours** or retry a failed request there. The home and search options control how much to preload before scrolling. Set them to 1 and 0 respectively for loading on scroll only. Turn off **Load tours while scrolling** to use HIKR’s native pagination alone.
 
 ---
 
@@ -240,12 +251,12 @@ Every HIKR page with tours gets a persistent side panel:
 Open the options page via the panel button or the extension icon. Configure:
 
 - **Feature toggles** — enable or disable any feature individually
-- **Route provider** — OpenRouteService or Google Routes, with API keys (section *Provider / Fahrtberechnungen*)
+- **Route provider** — OpenRouteService, Google Routes, Valhalla or OSRM (section *Provider / Fahrtberechnungen*)
 - **Fuel cost** — fuel price (€/L) and consumption (L/100 km); set both to show estimated driving costs next to distances (accepts `1,85` or `1.85`)
 - **Map provider** — OpenStreetMap or Mapy.cz
 - **External map links** — open waypoints in nakarte.me, ppete, Google Maps, OpenStreetMap, Mapy.cz, swisstopo, BergFex, OpenTopoMap, or a custom URL template
 - **Autoload per page type** — choose on which page types tour details load automatically
-- **Extra pages to load** — tune pagination depth
+- **Extra pages to load** — set the initial preload depth
 - **Hover preview delay** — or disable previews entirely
 - **Saved locations** — manage your favorite search centers
 - **Search presets** — view and delete saved filter configurations

@@ -6,7 +6,7 @@ export const hoverPreviewFeature: HikrFeature = {
   id: "hoverPreview",
   title: "Hover Preview",
   matchesPage: (context) => context.isTopFrame,
-  run({ root, settings }) {
+  run({ settings }) {
     if (document.querySelector(".hikr-ext-preview-overlay")) return;
 
     // Overlay goes directly in document.body so backdrop-filter blurs the real page
@@ -188,11 +188,5 @@ export const hoverPreviewFeature: HikrFeature = {
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && !overlay.hasAttribute("hidden")) forceHide();
     });
-
-    // Keep backward-compat: also attach to ext root for cleanup check
-    const sentinel = document.createElement("span");
-    sentinel.className = "hikr-ext-tooltip";
-    sentinel.hidden = true;
-    root.append(sentinel);
   }
 };

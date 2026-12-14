@@ -42,8 +42,8 @@ export const waypointGmapsLinksFeature: HikrFeature = {
   id: "siteStyles",
   title: "Waypoint GMaps Links",
   matchesPage: (context) => context.waypointUrls.length > 0,
-  async run({ settings }) {
+  run({ settings }) {
     if (!settings.ui.waypointGmapsLinks) return;
-    await annotateWaypointAnchors(document, settings);
+    void annotateWaypointAnchors(document, settings).catch((error) => console.warn("HIKR map links", error));
   }
 };

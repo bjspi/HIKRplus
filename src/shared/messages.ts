@@ -3,7 +3,6 @@ import type {
   ExcelExportRequest,
   ExtensionSettings,
   GeocodeResult,
-  PhotoAnnotationCache,
   RouteFailureCacheRecord,
   RouteCacheRecord,
   RouteRequest,
@@ -21,7 +20,6 @@ export type MessageRequest =
   | { type: "GET_CACHE_STATS" }
   | { type: "CLEAR_CACHE" }
   | { type: "CLEAR_ROUTES" }
-  | { type: "FETCH_HIKR_PAGE"; url: string }
   | { type: "GEOCODE_LOCATION"; query: string }
   | { type: "GEOCODE_SUGGESTIONS"; query: string }
   | { type: "GET_CACHED_TOUR"; id: string }
@@ -32,23 +30,20 @@ export type MessageRequest =
   | { type: "EXPORT_EXCEL"; request: ExcelExportRequest }
   | { type: "MIGRATE_USERSCRIPT_SETTINGS"; values: Record<string, string | null> }
   | { type: "OPEN_OPTIONS_PAGE" }
-  | { type: "OPEN_EXTERNAL_URL"; url: string }
-  | { type: "FETCH_PHOTO_ANNOTATIONS"; photoId: string };
+  | { type: "OPEN_EXTERNAL_URL"; url: string };
 
 export type MessageResponse =
   | { settings: ExtensionSettings }
   | { stats: CacheStats }
   | { ok: true }
   | { ok: false; error: string }
-  | { html: string }
   | { geocode: GeocodeResult | undefined }
   | { geocodes: GeocodeResult[] }
   | { tour: TourCacheRecord | undefined }
   | { waypoint: WaypointCacheRecord | undefined }
   | { route: RouteCacheRecord }
   | { routeFailure: RouteFailureCacheRecord }
-  | { migrated: boolean; settings: ExtensionSettings }
-  | { annotations: PhotoAnnotationCache };
+  | { migrated: boolean; settings: ExtensionSettings };
 
 export async function sendMessage<T extends MessageResponse>(message: MessageRequest): Promise<T> {
   const response: MessageResponse = await chrome.runtime.sendMessage(message);

@@ -14,8 +14,8 @@ export interface TourReadyDetail {
 
 // Tracks outstanding work across the three async producers that feed the result
 // list: pagination (prefetching extra pages), enrichment (fetching tour + waypoint
-// pages) and routing (driving-time calculation). Auto-sort needs to know when the
-// whole pipeline has come to rest — but only when it is GENUINELY at rest.
+// pages) and routing (driving-time calculation). Only drive-based sorting
+// needs to wait for the routing provider.
 //
 // Robustness contract: a unit of work is only ever counted down when it has truly
 // finished (in a finally block). A hung prefetch or a slow tour keeps its counter
@@ -57,6 +57,10 @@ export function endWork(phase: PipelinePhase, n = 1): void {
 
 export function outstanding(): number {
   return counts.pagination + counts.enrich + counts.route;
+}
+
+export function listingReady(): boolean {
+  return counts.pagination === 0 && counts.enrich === 0;
 }
 
 // Idle = at least one unit of work has been registered AND everything has finished.

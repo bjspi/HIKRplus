@@ -1,3 +1,4 @@
+import { findAuthorFooter } from "./listing-dom";
 import { mainListingCards } from "../shared/url";
 import type { RouteResult, TourCacheRecord } from "../shared/types";
 import { DIFFICULTY_DATA_KEYS, DIFFICULTY_FIELDS, difficultyRank, parseListingDifficulties, type DifficultyField } from "../shared/difficulty";
@@ -5,7 +6,7 @@ import {
   type SortDir,
   compareValues,
   parseDurationMinutes,
-  parseIsoDate,
+  parseHikeDate,
   parseKm,
   parseMeters
 } from "../shared/sort";
@@ -18,7 +19,7 @@ function setNum(card: HTMLElement, key: string, value: number): void {
   else delete card.dataset[key];
 }
 
-export const EVT_TOUR_GRADES_CHANGED = "hikr:ext:tour-grades-changed";
+export const EVT_LISTING_DATA_CHANGED = "hikr:ext:listing-data-changed";
 type GradeRanks = Record<DifficultyField, number>;
 const badgeRanks = new WeakMap<HTMLElement, GradeRanks>();
 const tourRanks = new WeakMap<HTMLElement, GradeRanks>();
@@ -53,50 +54,32 @@ export function writeTourSortData(card: HTMLElement, tour: TourCacheRecord): voi
   setNum(card, "hikrDistance", parseKm(tour.routeLength));
   setNum(card, "hikrDuration", parseDurationMinutes(tour.tourDuration));
   setNum(card, "hikrMaxElevation", tour.maxElevation ?? Number.NaN);
-  setNum(card, "hikrDate", parseIsoDate(tour.dateOfHike));
-  document.dispatchEvent(new Event(EVT_TOUR_GRADES_CHANGED));
+  setNum(card, "hikrDate", parseHikeDate(tour.dateOfHike));
+  document.dispatchEvent(new Event(EVT_LISTING_DATA_CHANGED));
 }
 
 export function writeDriveSortData(card: HTMLElement | null | undefined, route: RouteResult): void {
   if (!card) return;
   setNum(card, "hikrDriveDistance", route.distanceMeters / 1000);
   setNum(card, "hikrDriveDuration", route.durationSeconds / 60);
-}
-
-// A card "group" is the .content-list element plus the sibling nodes that visually
-// belong to it (the author/footer div, whitespace) up to the next card. Stops at
-// structural elements so the page header, scripts and the pager are left untouched.
-function collectGroup(card: HTMLElement): Node[] {
-  const nodes: Node[] = [card];
-  let node = card.nextSibling;
-  while (node) {
-    if (node.nodeType === Node.ELEMENT_NODE) {
-      const el = node as HTMLElement;
-      if (el.classList.contains("content-list")) break;
-      if (el.tagName === "SCRIPT" || el.tagName === "STYLE") break;
-      if (el.classList.contains("navigator") || el.classList.contains("hikr-ext-extra-page")) break;
-    }
-    nodes.push(node);
-    node = node.nextSibling;
-  }
-  return nodes;
+  document.dispatchEvent(new Event(EVT_LISTING_DATA_CHANGED));
 }
 
 export function sortCards(key: string, dir: SortDir): void {
   ensureAllCardGrades();
   const cards = mainListingCards();
   if (cards.length < 2) return;
-  const target = cards[0].parentElement;
-  if (!target) return;
-  const groups = cards.map((card) => ({ group: collectGroup(card), value: Number(card.dataset[key]) }));
+  // Keep the native pager and the scroll trigger below the list.
+  const marker = document.createComment("tour order");
+  cards[0].before(marker);
+  const groups = cards.map((card) => ({ card, footer: findAuthorFooter(card), value: Number(card.dataset[key]) }));
   groups.sort((a, b) => compareValues(a.value, b.value, dir));
-  for (const { group } of groups) {
-    for (const node of group) target.appendChild(node);
+  const sorted = document.createDocumentFragment();
+  for (const { card, footer } of groups) {
+    sorted.append(card);
+    if (footer) sorted.append(footer);
   }
-  // Pagination pages were merged into the main container; drop the empty wrappers.
-  document.querySelectorAll<HTMLElement>(".hikr-ext-extra-page").forEach((wrap) => {
-    if (!wrap.querySelector(".content-list")) wrap.remove();
-  });
+  marker.replaceWith(sorted);
 }
 
 export function hasDriveData(): boolean {

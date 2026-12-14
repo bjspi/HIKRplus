@@ -1,3 +1,4 @@
+import { isTourUrl, normalizeHikrUrl } from "../shared/url";
 import { escapeHtml } from "../shared/html";
 import { externalMapUrl } from "../shared/external-map";
 import { t } from "../shared/i18n";
@@ -22,21 +23,24 @@ export function injectStyle(css: string, id = "hikr-ext-style"): void {
   document.documentElement.append(style);
 }
 
-function tourUrlMatches(href: string, url: string): boolean {
-  return href.split(/[?#]/, 1)[0].replace(/\/$/, "") === url.replace(/\/$/, "");
+// Index the headline once per listing page. Moving cards during sorting keeps
+// the same anchors; the first lookup on a newly appended page refreshes the index.
+const headlines = new Map<string, HTMLAnchorElement>();
+
+function indexTourHeadlines(): void {
+  headlines.clear();
+  for (const anchor of document.querySelectorAll<HTMLAnchorElement>('a[href*="post"]')) {
+    if (!isTourUrl(anchor.href) || anchor.closest(".menu_right, #menu_rs_swiss, #hikr-ext-root")) continue;
+    const url = normalizeHikrUrl(anchor.href);
+    const previous = headlines.get(url);
+    if (!previous || (!previous.textContent?.trim() && anchor.textContent?.trim())) headlines.set(url, anchor);
+  }
 }
 
 export function findTourContainer(url: string): HTMLElement | undefined {
-  const anchor = findTourHeadline(url);
-  if (!anchor) return undefined;
-  const card = anchor.closest<HTMLElement>(".content-list") ?? undefined;
-  return card ?? anchor.parentElement ?? undefined;
-}
-
-function findTourHeadline(url: string, scope: ParentNode = document): HTMLAnchorElement | undefined {
-  const candidates = [...scope.querySelectorAll<HTMLAnchorElement>("a[href]")].filter((item) => tourUrlMatches(item.href, url));
-  // Prefer links with visible text over image-only links (e.g. thumbnail anchors)
-  return candidates.find((item) => Boolean(item.textContent?.trim())) ?? candidates[0];
+  if (!headlines.get(url)?.isConnected) indexTourHeadlines();
+  const anchor = headlines.get(url);
+  return anchor?.closest<HTMLElement>(".content-list") ?? anchor?.parentElement ?? undefined;
 }
 
 function tourDetailsInsertionTarget(anchor: HTMLAnchorElement): HTMLElement {
@@ -49,7 +53,7 @@ function tourDetailsInsertionTarget(anchor: HTMLAnchorElement): HTMLElement {
 export function ensureTourPlaceholder(parent: HTMLElement, tourUrl: string): HTMLElement {
   let placeholder = parent.querySelector<HTMLElement>(`.hikr-ext-tour-details[data-tour-url="${CSS.escape(tourUrl)}"]`);
   if (placeholder) return placeholder;
-  const anchor = findTourHeadline(tourUrl, parent);
+  const anchor = headlines.get(tourUrl);
   const inline = !parent.classList.contains("content-list");
   placeholder = document.createElement(inline ? "span" : "div");
   placeholder.className = `hikr-ext-tour-details hikr-ext-tour-pending${inline ? " hikr-ext-tour-inline" : ""}`;
@@ -105,7 +109,7 @@ export function detailHtml(tour: TourCacheRecord, waypoint?: WaypointCacheRecord
     const map = externalMapUrl(waypoint.coordinates, settings);
     const label = waypoint.name ?? tour.startWaypointName ?? "Start";
     parts.push(
-      `<a class="hikr-ext-link hikr-ext-external-map-link" href="${map.href}" target="_blank" rel="noopener noreferrer" title="In ${map.label} öffnen">📍 ${escapeHtml(label)}</a>`
+      `<a class="hikr-ext-link hikr-ext-external-map-link" href="${escapeHtml(map.href)}" target="_blank" rel="noopener noreferrer" title="In ${map.label} öffnen">📍 ${escapeHtml(label)}</a>`
     );
   }
   if (compact) {

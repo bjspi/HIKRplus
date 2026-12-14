@@ -1,5 +1,5 @@
 import { escapeHtml as esc } from "../../shared/html";
-import { sendMessage } from "../../shared/messages";
+import { fetchHikrPage } from "../hikr-page";
 import { buildPhotoPageUrl, buildPhotoThumbUrl, buildPhotoFullUrl, parsePhotoAnnotations } from "../../shared/photo-annotations";
 import type { AnnotatedPeak, PhotoAnnotationCache } from "../../shared/types";
 import { devLog, devWarn } from "../../shared/dev-log";
@@ -23,14 +23,8 @@ async function fetchAnnotations(photoId: string): Promise<PhotoAnnotationCache> 
   const stored = (await chrome.storage.local.get(cacheKey))[cacheKey] as PhotoAnnotationCache | undefined;
   if (stored?.expiresAt && stored.expiresAt > Date.now()) return stored;
 
-  // Fetch page HTML via service worker (needs session credentials)
-  const response = await sendMessage<{ html: string }>({
-    type: "FETCH_HIKR_PAGE",
-    url: buildPhotoPageUrl(photoId)
-  });
-
-  // Parse in content script — DOMParser works here (not in service worker)
-  const peaks = parsePhotoAnnotations(response.html);
+  const html = await fetchHikrPage(buildPhotoPageUrl(photoId));
+  const peaks = parsePhotoAnnotations(html);
 
   const record: PhotoAnnotationCache = {
     photoId,

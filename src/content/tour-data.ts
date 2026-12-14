@@ -1,3 +1,4 @@
+import { fetchHikrPage } from "./hikr-page";
 import { getTourId } from "../shared/url";
 import { sendMessage } from "../shared/messages";
 import { devLog, devWarn } from "../shared/dev-log";
@@ -28,10 +29,9 @@ async function loadOrFetchTour(url: string, force: boolean): Promise<TourCacheRe
   }
   let html: string;
   try {
-    const response = await sendMessage<{ html: string }>({ type: "FETCH_HIKR_PAGE", url });
-    html = response.html;
+    html = await fetchHikrPage(url);
   } catch (error) {
-    devWarn("enrich", "FETCH_HIKR_PAGE tour failed", url, error);
+    devWarn("enrich", "fetch tour failed", url, error);
     return undefined;
   }
   let tour: TourCacheRecord;

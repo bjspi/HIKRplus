@@ -1,3 +1,4 @@
+import { findAuthorFooter } from "../listing-dom";
 import { CLIMB_FILTER_STEPS, HIKE_FILTER_STEPS } from "../../shared/difficulty";
 import {
   DEFAULT_LISTING_FILTER_STATE, DRIVE_FILTER_STEPS, EXTRA_GRADE_FILTERS, clampIndex, coerceState,
@@ -8,8 +9,8 @@ import { resolveFilterVisibility, resolveFilterSliderRanges, SLIDER_SCALES, type
 import { SETTINGS_KEY } from "../../shared/settings";
 import { mainListingCards } from "../../shared/url";
 import type { FeatureContext } from "../feature-types";
-import { EVT_TOURS_APPENDED, onPipelineChange } from "../pipeline-status";
-import { EVT_TOUR_GRADES_CHANGED, hasDriveData, readCardGradeRanks } from "../sort-data";
+import { EVT_TOURS_APPENDED, outstanding } from "../pipeline-status";
+import { EVT_LISTING_DATA_CHANGED, hasDriveData, readCardGradeRanks } from "../sort-data";
 import { ensureEnrichmentPipeline } from "./tour-details";
 
 interface ListingMetadata extends ListingValues {
@@ -83,27 +84,6 @@ function syncPersistedState(): void {
   } catch {
     /* localStorage can fail in private or restricted contexts */
   }
-}
-
-function isAuthorFooter(el: HTMLElement): boolean {
-  const style = el.getAttribute("style") ?? "";
-  const text = (el.textContent ?? "").replace(/\s+/g, " ");
-  return /clear\s*:\s*both/i.test(style) || el.style.clear === "both" || /Publiziert von/i.test(text);
-}
-
-function findAuthorFooter(card: HTMLElement): HTMLElement | undefined {
-  let node = card.nextSibling;
-  while (node) {
-    if (node.nodeType === Node.TEXT_NODE && !(node.textContent ?? "").trim()) {
-      node = node.nextSibling;
-      continue;
-    }
-    if (node.nodeType !== Node.ELEMENT_NODE) return undefined;
-    const el = node as HTMLElement;
-    if (el.classList.contains("content-list")) return undefined;
-    return isAuthorFooter(el) ? el : undefined;
-  }
-  return undefined;
 }
 
 function readGeodataCount(footer: HTMLElement | undefined): number | undefined {
@@ -260,19 +240,13 @@ function renderCompactSlider(menu: HTMLElement, key: SliderKey): void {
 }
 
 function renderMenu(menu: HTMLElement, stats = applyListingFilter(state)): void {
-  const hikeOutput = menu.querySelector<HTMLElement>('[data-hikr-filter-output="hike"]');
-  const climbOutput = menu.querySelector<HTMLElement>('[data-hikr-filter-output="climb"]');
   const driveOutput = menu.querySelector<HTMLElement>('[data-hikr-filter-output="drive"]');
   const result = menu.querySelector<HTMLElement>('[data-hikr-filter-result]');
   const canFilterDrive = hasDriveData();
-  if (hikeOutput) hikeOutput.textContent = rangeLabel(HIKE_FILTER_STEPS, state.hikeMin, state.hikeMax);
-  if (climbOutput) climbOutput.textContent = rangeLabel(CLIMB_FILTER_STEPS, state.climbMin, state.climbMax);
   if (driveOutput) driveOutput.textContent = canFilterDrive
     ? rangeLabel(DRIVE_FILTER_STEPS, state.driveMin, state.driveMax)
     : "nach Berechnung";
   if (result) result.textContent = `${stats.visible} / ${stats.total}`;
-  setRangeVisual(menu, "hike", state.hikeMin, state.hikeMax, HIKE_FILTER_STEPS);
-  setRangeVisual(menu, "climb", state.climbMin, state.climbMax, CLIMB_FILTER_STEPS);
   setRangeVisual(menu, "drive", state.driveMin, state.driveMax, DRIVE_FILTER_STEPS);
   for (const filter of EXTRA_GRADE_FILTERS) {
     const output = menu.querySelector<HTMLElement>(`[data-hikr-filter-output="${filter.key}"]`);
@@ -290,11 +264,7 @@ function renderMenu(menu: HTMLElement, stats = applyListingFilter(state)): void 
   }
   for (const input of menu.querySelectorAll<HTMLInputElement>("input[data-hikr-filter]")) {
     const key = input.dataset.hikrFilter;
-    if (key === "hike-min") input.value = String(state.hikeMin);
-    if (key === "hike-max") input.value = String(state.hikeMax);
     if (key === "hide-missing-hike") input.checked = state.hideMissingHike;
-    if (key === "climb-min") input.value = String(state.climbMin);
-    if (key === "climb-max") input.value = String(state.climbMax);
     if (key === "hide-missing-climb") input.checked = state.hideMissingClimb;
     if (key === "drive-min") {
       input.value = String(state.driveMin);
@@ -418,11 +388,24 @@ function installPipelineListener(root: HTMLElement): void {
   const refresh = () => {
     const menu = (activeContext?.root ?? root).querySelector<HTMLElement>(".hikr-ext-listing-filter-menu");
     const stats = applyListingFilter(state);
-    if (menu) renderMenu(menu, stats);
+    if (!menu) return;
+    const driveSection = menu.querySelector("[data-hikr-range=drive]");
+    const showDrive = activeContext?.settings.filters?.drive && driveSectionAvailable(activeContext);
+    if (activeContext && Boolean(driveSection) !== Boolean(showDrive)) menu.innerHTML = menuHtml(activeContext);
+    renderMenu(menu, stats);
   };
   document.addEventListener(EVT_TOURS_APPENDED, refresh);
-  onPipelineChange(refresh);
-  document.addEventListener(EVT_TOUR_GRADES_CHANGED, refresh);
+  // A page of cached tours can finish within a single frame.
+  let queued = false;
+  document.addEventListener(EVT_LISTING_DATA_CHANGED, () => {
+    if (!outstanding()) return refresh();
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      refresh();
+    });
+  });
 }
 
 export function openListingFilterMenu(context: FeatureContext): void {

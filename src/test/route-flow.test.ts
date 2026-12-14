@@ -1,3 +1,4 @@
+import { matrixRoute } from "../background/route-matrix";
 import { afterEach, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "../shared/settings";
 import { parseCoordinateInput } from "../shared/coordinates";
@@ -17,7 +18,7 @@ afterEach(() => {
 
 const request: RouteRequest = {
   start: { lat: 47, lng: 8 }, target: { lat: 47.1, lng: 10.2 },
-  provider: "ors", apiKey: "test", mode: "driving-car"
+  provider: "ors", mode: "driving-car"
 };
 
 const result = { provider: request.provider, distanceMeters: 9000, durationSeconds: 900, distanceText: "9 km", durationText: "15min" };
@@ -82,4 +83,31 @@ it("drops late results, stops routing on toggle-off and never falls back from an
   expect(rpc).toHaveBeenLastCalledWith({ type: "GEOCODE_LOCATION", query: "Unbekannt" });
   expect(document.querySelector("[data-hikr-drive-duration]")).toBeNull();
   toggle.click();
+});
+
+it("batches list destinations, converts Valhalla kilometres and keeps OSRM metres", async () => {
+  const mock = vi.fn().mockResolvedValueOnce(Response.json({
+    sources_to_targets: [[{ distance: 29.077, time: 2075 }, { distance: 11.516, time: 1458 }]]
+  })).mockResolvedValueOnce(Response.json({ distances: [[28905.4]], durations: [[1729.8]] }));
+  vi.stubGlobal("fetch", mock);
+  vi.useFakeTimers();
+  try {
+    const results = Promise.all([
+      matrixRoute("valhalla", request),
+      matrixRoute("valhalla", { ...request, target: { lat: 46, lng: 9 } }),
+      matrixRoute("osrm", request)
+    ]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(mock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(mock.mock.calls[0][0].searchParams.get("json")).targets).toEqual([
+      { lat: 47.1, lon: 10.2 }, { lat: 46, lon: 9 }
+    ]);
+    await vi.runAllTimersAsync();
+    expect((await results).map(r => [r.distanceText, r.durationText])).toEqual([
+      ["29.1 km", "35min"], ["11.5 km", "24min"], ["28.9 km", "29min"]
+    ]);
+    expect(mock.mock.calls[1][0].pathname).toContain("/driving/8,47;10.2,47.1");
+  } finally {
+    vi.useRealTimers();
+  }
 });

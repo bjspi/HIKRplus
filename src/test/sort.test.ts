@@ -3,7 +3,7 @@ import {
   buildSortGridHtml,
   isDriveKey,
   parseDurationMinutes,
-  parseIsoDate,
+  parseHikeDate,
   parseKm,
   parseMeters
 } from "../shared/sort";
@@ -31,10 +31,10 @@ describe("sort value parsing", () => {
     expect(parseDurationMinutes("keine Angabe")).toBeNaN();
   });
 
-  it("normalises ISO hike dates to a sortable number", () => {
-    expect(parseIsoDate("2024-07-18")).toBe(20240718);
-    expect(parseIsoDate("2016-05-21")).toBe(20160521);
-    expect(parseIsoDate(undefined)).toBeNaN();
+  it("sorts ISO and localized HIKR dates to a sortable number", () => {
+    expect(parseHikeDate("2024-07-18")).toBe(20240718);
+    expect(parseHikeDate("10 Dezember 2026")).toBe(20261210);
+    expect(parseHikeDate(undefined)).toBeNaN();
   });
 
 });

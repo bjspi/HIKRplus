@@ -39,9 +39,9 @@ it("includes appended results and excludes filtered listings, sidebar tours and 
     '<a href="/tour/post1.html">outside</a>',
     '<div class="menu_right"><div class="content-list"><a href="/tour/post2.html"></a></div></div>',
     '<div class="content-list hikr-ext-listing-filter-fade"><a href="/tour/post3.html"></a></div>',
-    '<div class="hikr-ext-extra-page"><div class="content-list"><a href="/tour/post4.html#x"></a></div></div>'
+    '<div class="content-list"><a href="/tour/post4.html#x"></a></div>'
   ].join("");
   expect(currentTourUrls(root, "https://www.hikr.org/")).toEqual(["https://www.hikr.org/tour/post4.html"]);
-  root.querySelector(".hikr-ext-extra-page .content-list")!.classList.add("hikr-ext-listing-filter-hidden");
+  root.lastElementChild!.classList.add("hikr-ext-listing-filter-hidden");
   expect(currentTourUrls(root, "https://www.hikr.org/")).toEqual([]);
 });

@@ -1,3 +1,4 @@
+import { fetchHikrPage } from "./hikr-page";
 import { sendMessage } from "../shared/messages";
 import { extractPizEntries, parseHtml, parseWaypointDocument } from "../shared/parser";
 import { getWaypointId, normalizeHikrUrl } from "../shared/url";
@@ -74,10 +75,9 @@ async function loadOrFetchWaypoint(url: string, force: boolean): Promise<Waypoin
   }
   let html: string;
   try {
-    const response = await sendMessage<{ html: string }>({ type: "FETCH_HIKR_PAGE", url });
-    html = response.html;
+    html = await fetchHikrPage(url);
   } catch (error) {
-    devWarn("enrich", "FETCH_HIKR_PAGE waypoint failed", url, error);
+    devWarn("enrich", "fetch waypoint failed", url, error);
     return undefined;
   }
   let waypoint: WaypointCacheRecord;

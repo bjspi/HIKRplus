@@ -6,13 +6,13 @@ import { parseCoordinates, roundTo } from "./coordinates";
 import { absoluteUrl, getTourId, getWaypointId, isWaypointUrl, normalizeHikrUrl } from "./url";
 
 const FIELD_ALIASES = {
-  dateOfHike: ["tour datum", "date of the hike", "date", "datum"],
-  tourDuration: ["zeitbedarf", "time", "duration"],
-  heightGain: ["aufstieg", "height gain", "ascent"],
-  heightLoss: ["abstieg", "height loss", "descent"],
-  routeLength: ["strecke", "route", "distance"],
-  waypoints: ["wegpunkte", "waypoints"],
-  coordinates: ["koordinaten", "coordinates"]
+  dateOfHike: ["tour datum", "date of the hike", "date", "datum", "data della gita", "date de la randonnée"],
+  tourDuration: ["zeitbedarf", "time", "duration", "tempo", "durée"],
+  heightGain: ["aufstieg", "height gain", "ascent", "salita", "montée"],
+  heightLoss: ["abstieg", "height loss", "descent", "discesa", "descente"],
+  routeLength: ["strecke", "route", "distance", "percorso"],
+  waypoints: ["wegpunkte", "waypoints", "punti di passaggio", "points de passage"],
+  coordinates: ["koordinaten", "coordinates", "coordinate", "coordonnées"]
 } as const;
 
 type FieldKey = keyof typeof FIELD_ALIASES;
@@ -21,34 +21,23 @@ function normalizeLabel(value: string): string {
   return value.trim().replace(/\s+/g, " ").replace(/:$/, "").toLowerCase();
 }
 
-function findTableValue(documentRef: Document | Element, aliases: readonly string[]): string | undefined {
-  const rows = [...documentRef.querySelectorAll("tr")];
-  for (const row of rows) {
-    const cells = [...row.querySelectorAll("td, th")];
-    if (cells.length < 2) continue;
-    const label = normalizeLabel(cells[0].textContent ?? "");
-    if (aliases.some((alias) => label.includes(alias))) {
-      const clone = cells[1].cloneNode(true) as HTMLElement;
-      clone.querySelectorAll("span, script, style").forEach((element) => element.remove());
-      return clone.textContent?.trim().replace(/\s+/g, " ") || undefined;
-    }
+function findRowCell(doc: Document, aliases: readonly string[]): Element | undefined {
+  const table = doc.querySelector("table.fiche_rando") ?? doc;
+  for (const row of table.querySelectorAll("tr")) {
+    const [label, value] = row.cells;
+    if (!value) continue;
+    const name = normalizeLabel(label.textContent ?? "");
+    if (aliases.some((alias) => name === alias || name.startsWith(alias + " "))) return value;
   }
   return undefined;
 }
 
-function field(documentRef: Document | Element, key: FieldKey): string | undefined {
-  return findTableValue(documentRef, FIELD_ALIASES[key]);
-}
-
-function findRowCell(documentRef: Document | Element, aliases: readonly string[]): Element | undefined {
-  const rows = [...documentRef.querySelectorAll("tr")];
-  for (const row of rows) {
-    const cells = [...row.querySelectorAll("td, th")];
-    if (cells.length < 2) continue;
-    const label = normalizeLabel(cells[0].textContent ?? "");
-    if (aliases.some((alias) => label.includes(alias))) return cells[1];
-  }
-  return undefined;
+function field(doc: Document, key: FieldKey): string | undefined {
+  const cell = findRowCell(doc, FIELD_ALIASES[key]);
+  if (!cell) return undefined;
+  const clone = cell.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll("span, script, style").forEach((el) => el.remove());
+  return clone.textContent?.trim().replace(/\s+/g, " ") || undefined;
 }
 
 const WAYPOINT_ENTRY_RE = /^(.*?)\s+(\d{2,5})\s*m(?:\s*\(([\d.,]+)\))?\s*$/;
@@ -132,13 +121,13 @@ export function parseGeodataLinks(documentRef: Document, url: string): GeodataLi
   for (const anchor of scope.querySelectorAll<HTMLAnchorElement>("a[href]")) {
     const href = anchor.getAttribute("href");
     if (!href) continue;
-    const label = (anchor.textContent ?? "").trim().replace(/\s+/g, " ") || "Geodaten";
+    const label = (anchor.textContent ?? "").trim().replace(/\s+/g, " ");
     const absolute = absoluteUrl(href, url);
     if (!isRealGeodataLink(absolute, label)) continue;
     links.push({
       url: absolute,
       format: geodataFormat(absolute, label),
-      label
+      label: label || "Geodaten"
     });
   }
   const seen = new Set<string>();

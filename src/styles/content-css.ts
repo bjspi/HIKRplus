@@ -2,10 +2,10 @@ export const CONTENT_CSS = `
 :root {
   --hikr-bg: #fbfaf8;
   --hikr-surface: #ffffff;
-  --hikr-surface-soft: #faf6f4;
+  --hikr-surface-soft: #faf8f6;
   --hikr-ink: #2a2422;
   --hikr-ink-soft: #4a3f3c;
-  --hikr-muted: #82766f;
+  --hikr-muted: #665c57;
   --hikr-line: #ece5e1;
   --hikr-line-strong: #d9cfc9;
   --hikr-accent: #a04f4a;
@@ -19,20 +19,8 @@ export const CONTENT_CSS = `
   position: relative;
   z-index: 2147482000;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --hikr-bg: #fbfaf8;
-  --hikr-surface: #ffffff;
-  --hikr-surface-soft: #faf6f4;
-  --hikr-ink: #2a2422;
-  --hikr-ink-soft: #4a3f3c;
-  --hikr-muted: #82766f;
-  --hikr-line: #ece5e1;
-  --hikr-line-strong: #d9cfc9;
-  --hikr-accent: #a04f4a;
-  --hikr-accent-strong: #8a3f3b;
-  --hikr-accent-soft: #c97a74;
-  --hikr-accent-pale: #f1dedb;
-  --hikr-accent-mist: #faeeeb;
-  --hikr-gold: #b88a4a;
+  text-align: left;
+  line-height: 1.4;
 }
 html:has(#hikr-ext-root),
 body:has(#hikr-ext-root) {
@@ -148,8 +136,8 @@ body.hikr-ext-wide-layout .content-list-intern_div > div {
   flex-direction: column;
   background: var(--hikr-surface);
   border: 1px solid var(--hikr-line);
-  box-shadow: 0 8px 24px rgba(42, 36, 34, 0.08);
-  border-radius: 10px;
+  box-shadow: 0 12px 36px #30211a1f, 0 2px 6px #30211a12;
+  border-radius: 14px;
   color: var(--hikr-ink);
   overflow: hidden;
   box-sizing: border-box;
@@ -262,6 +250,8 @@ body.hikr-ext-wide-layout .content-list-intern_div > div {
   display: grid;
   gap: 10px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   min-height: 0;
 }
 .hikr-ext-button-row {
@@ -320,9 +310,13 @@ body.hikr-ext-wide-layout .content-list-intern_div > div {
   border-color: var(--hikr-accent-soft);
   box-shadow: 0 0 0 3px rgba(201, 122, 116, 0.15);
 }
+.hikr-ext-routing-credit a {
+  color: var(--hikr-accent-strong) !important;
+  text-decoration: underline;
+}
 .hikr-ext-route-start small {
   color: var(--hikr-muted);
-  font-size: 10.5px;
+  font-size: 11.5px;
   line-height: 1.35;
 }
 .hikr-ext-panel-toggle {
@@ -383,14 +377,17 @@ body.hikr-ext-wide-layout .content-list-intern_div > div {
 .hikr-ext-panel-toggle input:checked::after {
   transform: translateX(13px);
 }
+.hikr-ext-panel :is(button, input, select) { font-family: inherit; }
+.hikr-ext-panel :is(button, input):focus-visible { outline: 2px solid var(--hikr-accent); outline-offset: 2px; }
+.hikr-ext-panel [hidden] { display: none !important; }
 .hikr-ext-btn {
   border: 1px solid var(--hikr-line-strong);
   background: var(--hikr-surface);
   color: var(--hikr-ink);
-  min-height: 30px;
-  border-radius: 6px;
+  min-height: 34px;
+  border-radius: 8px;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   transition: color .12s ease, border-color .12s ease, background .12s ease;
 }
@@ -433,10 +430,6 @@ body.hikr-ext-wide-layout .content-list-intern_div > div {
   display: grid;
   gap: 6px;
 }
-.hikr-ext-sort-menu.hikr-ext-sort-busy {
-  opacity: .6;
-  pointer-events: none;
-}
 .hikr-ext-sort-head {
   font-size: 11px;
   font-weight: 650;
@@ -472,13 +465,13 @@ body.hikr-ext-wide-layout .content-list-intern_div > div {
 }
 .hikr-ext-sort-item.hikr-ext-sort-active {
   border-color: var(--hikr-accent);
-  color: var(--hikr-accent-strong);
-  background: rgba(201, 122, 116, 0.1);
+  background: var(--hikr-accent-strong);
+  color: white;
 }
 .hikr-ext-sort-arrow {
   font-size: 10px;
   line-height: 1;
-  color: var(--hikr-accent-strong);
+  color: inherit;
 }
 .hikr-ext-sort-note {
   font-size: 10px;
@@ -508,8 +501,12 @@ body.hikr-ext-wide-layout .content-list-intern_div > div {
   font-weight: 650;
 }
 .hikr-ext-filter-result {
-  color: var(--hikr-muted);
-  font-weight: 600;
+  color: var(--hikr-accent-strong);
+  background: var(--hikr-accent-mist);
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
 }
 .hikr-ext-filter-section {
   display: grid;
@@ -529,7 +526,7 @@ body.hikr-ext-wide-layout .content-list-intern_div > div {
   --hikr-filter-start: 0%;
   --hikr-filter-end: 100%;
   --hikr-filter-track: #e8ddd9;
-  --hikr-filter-fill: #e4a09a;
+  --hikr-filter-fill: var(--hikr-accent-soft);
   --hikr-filter-thumb: 14px;
   position: relative;
   height: 24px;
@@ -639,7 +636,7 @@ body.hikr-ext-wide-layout .content-list-intern_div > div {
 }
 .hikr-ext-filter-note {
   color: var(--hikr-muted);
-  font-size: 10.5px;
+  font-size: 11.5px;
   line-height: 1.25;
 }
 .hikr-ext-filter-reset[hidden], .hikr-ext-filter-note[hidden] {
@@ -655,21 +652,21 @@ body.hikr-ext-wide-layout .content-list-intern_div > div {
 }
 .hikr-ext-filter-check input {
   margin: 0;
-  accent-color: #de958f;
+  accent-color: var(--hikr-accent-strong);
 }
 .hikr-ext-filter-subcheck {
   display: flex;
   align-items: flex-start;
   gap: 6px;
   color: var(--hikr-muted);
-  font-size: 10.5px;
+  font-size: 11.5px;
   line-height: 1.25;
   cursor: pointer;
 }
 .hikr-ext-filter-subcheck input {
   flex: 0 0 auto;
   margin: 1px 0 0;
-  accent-color: #de958f;
+  accent-color: var(--hikr-accent-strong);
 }
 .hikr-ext-filter-reset {
   border: 1px solid var(--hikr-line-strong);
@@ -687,13 +684,12 @@ body.hikr-ext-wide-layout .content-list-intern_div > div {
 }
 .hikr-ext-btn.hikr-ext-filter-active {
   border-color: var(--hikr-accent);
-  color: var(--hikr-accent-strong);
-  background: rgba(201, 122, 116, 0.1);
+  background: var(--hikr-accent-strong);
+  color: white;
 }
 .content-list.hikr-ext-listing-filter-muted,
 .hikr-ext-listing-filter-muted {
-  opacity: .48;
-  filter: grayscale(.35);
+  opacity: .83;
 }
 .content-list.hikr-ext-listing-filter-fade,
 .hikr-ext-listing-filter-fade {
@@ -745,9 +741,45 @@ body.hikr-ext-wide-layout .content-list-intern_div > div {
   overflow: visible;
 }
 div.hikr-ext-tour-details:not(.hikr-ext-tour-inline) {
-  border-left: 2px solid var(--hikr-accent-pale);
-  padding-left: 6px;
-  border-radius: 0 2px 2px 0;
+  display: flow-root;
+  color: #344340;
+  font: 12px/1.5 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+#contentmain_swiss .content-list:has(.hikr-ext-tour-details) {
+  padding: 9px 0 4px;
+  border-top: 1px solid var(--hikr-line);
+}
+#contentmain_swiss .content-list-intern img[width="75"] {
+  border-radius: 8px;
+  object-fit: cover;
+}
+#contentmain_swiss .content-list-intern strong > a[href*="/tour/post"] {
+  color: #164b69;
+  font: 650 15px/1.35 system-ui, sans-serif;
+}
+#contentmain_swiss .content-list-intern strong > a[href*="/tour/post"]:hover {
+  text-decoration: underline;
+}
+#contentmain_swiss .content-list-intern_div {
+  line-height: 1.45;
+}
+div.hikr-ext-tour-details > .hikr-ext-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  align-items: baseline;
+}
+div.hikr-ext-tour-details > .hikr-ext-stats > .hikr-ext-sep { display: none; }
+div.hikr-ext-tour-details > .hikr-ext-stats > span:not(.hikr-ext-sep) {
+  background: #edf4f2;
+  border-radius: 5px;
+  padding: 1px 5px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hikr-ext-listing-filter-fade, .hikr-ext-skeleton { animation: none !important; transition: none !important; }
 }
 .hikr-ext-tour-details::before {
   content: "";
@@ -801,7 +833,7 @@ li[id^="item_"] span.hikr-ext-tour-inline .hikr-ext-stats {
 }
 .hikr-ext-route-result {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin: 2px 0 1px;
@@ -846,8 +878,7 @@ li[id^="item_"] span.hikr-ext-tour-inline .hikr-ext-stats {
   color: var(--hikr-muted);
   font-size: 0.93em;
 }
-.hikr-ext-route-pending,
-.hikr-ext-route-unavailable {
+.hikr-ext-route-pending {
   color: var(--hikr-muted);
   font-size: 0.93em;
 }
@@ -903,7 +934,8 @@ li[id^="item_"] span.hikr-ext-tour-inline .hikr-ext-stats {
 }
 .hikr-ext-waypoint-list summary {
   cursor: pointer;
-  color: #666;
+  color: #216058;
+  font-weight: 600;
   padding: 2px 0;
   list-style: none;
   font-size: 0.95em;
@@ -953,18 +985,26 @@ li[id^="item_"] span.hikr-ext-tour-inline .hikr-ext-stats {
   color: #555 !important;
   opacity: 1;
 }
-.hikr-ext-extra-page,
-.hikr-ext-extra-page .content-center,
-.hikr-ext-extra-page .content-list,
-.hikr-ext-extra-page .content-list-intern_div,
-.hikr-ext-extra-page .main_text,
-.hikr-ext-extra-page p,
-.hikr-ext-extra-page h1,
-.hikr-ext-extra-page h2,
-.hikr-ext-extra-page h3,
-.hikr-ext-extra-page h4,
-.hikr-ext-extra-page div {
-  text-align: left !important;
+button.hikr-ext-load-more {
+  display: block;
+  clear: both;
+  width: 100%;
+  margin: 14px 0;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--hikr-line-strong);
+  background: var(--hikr-surface-soft);
+  color: var(--hikr-accent-strong);
+  font: 600 14px/1.35 system-ui, sans-serif;
+  cursor: pointer;
+}
+button.hikr-ext-load-more:is(:hover, :focus-visible) {
+  background: var(--hikr-accent-mist);
+  border-color: var(--hikr-accent);
+}
+button.hikr-ext-load-more:disabled {
+  color: var(--hikr-muted);
+  cursor: progress;
 }
 .hikr-ext-search-presets {
   margin: 0 0 14px;

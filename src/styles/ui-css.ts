@@ -305,6 +305,7 @@ button, input, select { font: inherit; }
 }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 .btn:not(:disabled):active { transform: translateY(1px); }
+#status:empty { display: none; }
 .status {
   min-height: 22px;
   color: var(--accent-strong);

@@ -60,10 +60,22 @@ export function parseDurationMinutes(value?: string): number {
   return Number.NaN;
 }
 
-export function parseIsoDate(value?: string): number {
+const monthNumbers = new Map<string, number>();
+for (const locale of ["de", "fr", "it", "en"]) {
+  const formatter = new Intl.DateTimeFormat(locale, { month: "long" });
+  for (let month = 0; month < 12; month++) {
+    monthNumbers.set(formatter.format(new Date(2026, month, 1)).toLowerCase(), month + 1);
+  }
+}
+
+export function parseHikeDate(value?: string): number {
   if (!value) return Number.NaN;
-  const m = value.match(/(\d{4})-(\d{2})-(\d{2})/);
-  return m ? Number(`${m[1]}${m[2]}${m[3]}`) : Number.NaN;
+  const iso = value.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) return Number(iso[1] + iso[2] + iso[3]);
+  const local = value.match(/(\d{1,2})\.?\s+(\p{L}+)\s+(\d{4})/u);
+  if (!local) return Number.NaN;
+  const month = monthNumbers.get(local[2].toLowerCase());
+  return month ? Number(local[3]) * 10000 + month * 100 + Number(local[1]) : Number.NaN;
 }
 
 // Comparator that always pushes missing/NaN values to the end, in both directions.

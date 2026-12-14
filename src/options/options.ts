@@ -1,3 +1,4 @@
+import { isFossgis, routingPermission } from "../shared/fossgis";
 import {
   AUTOLOAD_KEYS, FEATURE_KEYS_GENERAL, FEATURE_KEYS_TOURDETAILS, NAV_SECTIONS,
   cacheStatsHtml, formatCount, formatDelay, render, type CacheStatsData, type NavSection
@@ -13,7 +14,7 @@ import type {
   ExtensionSettings,
   ExternalMapProvider,
   MapProviderId,
-  RouteProviderId,
+  RouteOption,
   SavedLocation
 } from "../shared/types";
 import { UI_CSS } from "../styles/ui-css";
@@ -78,6 +79,7 @@ async function loadCacheStats(): Promise<CacheStatsData> {
 
 function readSettings(current: ExtensionSettings): ExtensionSettings {
   const features = { ...current.features };
+  const selectedProvider = inputValue("routeProvider") as RouteOption;
   for (const key of [...FEATURE_KEYS_GENERAL, ...FEATURE_KEYS_TOURDETAILS]) {
     features[key] = checked(`feature-${key}`);
   }
@@ -100,7 +102,8 @@ function readSettings(current: ExtensionSettings): ExtensionSettings {
     tourDetailsAutoload: autoload,
     provider: {
       ...current.provider,
-      routeProvider: inputValue("routeProvider") as RouteProviderId,
+      // Online demo routing is only activated after the explicit host grant.
+      routeProvider: isFossgis(selectedProvider) ? current.provider.routeProvider : selectedProvider,
       mapProvider: inputValue("mapProvider") as MapProviderId,
       fuelPricePerLitre: Number.isFinite(fuelPricePerLitre) && fuelPricePerLitre > 0 ? fuelPricePerLitre : 0,
       fuelConsumptionLPer100km: Number.isFinite(fuelConsumptionLPer100km) && fuelConsumptionLPer100km > 0 ? fuelConsumptionLPer100km : 0,
@@ -277,6 +280,12 @@ async function boot() {
     const target = event.target as HTMLElement;
     if (!target) return;
     if (target.closest(".saved-location-edit, .saved-location-add")) return;
+    if (target.id === "routeProvider") {
+      const configuring = isFossgis(inputValue("routeProvider") as RouteOption);
+      document.getElementById("communityFields")!.hidden = !configuring;
+      document.getElementById("routingStatus")!.textContent = "";
+      if (configuring) return;
+    }
     if (target.dataset.sliderKey) {
       const key = target.dataset.sliderKey;
       const min = document.getElementById(`filter-range-${key}-min`) as HTMLSelectElement;
@@ -347,6 +356,24 @@ async function boot() {
       const grid = document.querySelector<HTMLElement>("[data-sort-grid] .hikr-ext-sort-list");
       if (grid) grid.innerHTML = buildSortGridHtml(settings.sort.key, settings.sort.dir, true);
       flashStatus("status", t("btn_save") + " ✓");
+      return;
+    }
+
+    if (target.id === "activateOnline") {
+      const provider = inputValue("routeProvider") as RouteOption;
+      if (!isFossgis(provider)) return;
+      const status = document.getElementById("routingStatus")!;
+      const granted = await chrome.permissions.request(routingPermission(provider));
+      if (inputValue("routeProvider") !== provider) return;
+      if (!granted) {
+        status.textContent = t("routing_denied");
+        return;
+      }
+      const next = readSettings(settings);
+      next.provider.routeProvider = provider;
+      await sendMessage({ type: "SAVE_SETTINGS", settings: next });
+      settings = next;
+      status.textContent = t("routing_enabled");
       return;
     }
 

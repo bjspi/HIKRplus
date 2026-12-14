@@ -11,7 +11,8 @@ function fuelCostHtml(distanceMeters: number, cfg: FuelConfig): string {
   return `<span class="hikr-ext-fuel-cost" title="${esc(t("fuel_cost_title", { one, two }))}"><span>${esc(one)}</span> <span aria-hidden="true">⇄</span> <span>${esc(two)}</span></span>`;
 }
 
-export function ficheRouteRowsHtml(route: RouteCacheRecord, mapsLink: string, fuel: FuelConfig): string {
+export function ficheRouteRowsHtml(route: RouteCacheRecord | undefined, mapsLink: string, fuel: FuelConfig): string {
+  if (!route) return `<tr class="hikr-ext-fiche-route-row"><td class="fiche_rando_b">Route</td><td class="fiche_rando">${mapsLink}</td></tr>`;
   const fuelHtml = fuelCostHtml(route.distanceMeters, fuel);
   const fuelRow = fuelHtml ? `
     <tr class="hikr-ext-fiche-route-row">
@@ -26,13 +27,17 @@ export function ficheRouteRowsHtml(route: RouteCacheRecord, mapsLink: string, fu
     </tr>${fuelRow}`;
 }
 
-export function gMapsRouteLink(start: Coordinates, target: Coordinates): string {
+export function routeLinks(start: Coordinates, target: Coordinates): string {
   const url = `https://www.google.com/maps/dir/?api=1&origin=${start.lat},${start.lng}&destination=${target.lat},${target.lng}&travelmode=driving`;
-  return `<a class="hikr-ext-gmaps-link hikr-ext-external-map-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="Route in Google Maps öffnen"><span aria-hidden="true">↗</span></a>`;
+  const center = [(start.lat + target.lat) / 2, (start.lng + target.lng) / 2].join("/");
+  const points = [start, target].map(({ lat, lng }) => [lng, lat].join(",")).join(";");
+  const brouter = `https://brouter.de/brouter-web/#map=9/${center}/osm-mapnik-german_style&lonlats=${points}&profile=car-fast`;
+  return `<a class="hikr-ext-gmaps-link hikr-ext-external-map-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="Route in Google Maps öffnen"><span aria-hidden="true">↗</span></a>
+    <a class="hikr-ext-link hikr-ext-external-map-link" href="${esc(brouter)}" target="_blank" rel="noopener noreferrer">BRouter ↗</a>`;
 }
 
 function routeResultHtml(route: RouteCacheRecord, provider: string, startCell: string, fuel: FuelConfig, start: Coordinates, target: Coordinates): string {
-  const mapsLink = gMapsRouteLink(start, target);
+  const mapsLink = routeLinks(start, target);
   const fuelHtml = fuelCostHtml(route.distanceMeters, fuel);
   const fuelSuffix = fuelHtml ? ` <span class="hikr-ext-route-sep" aria-hidden="true">·</span> ${fuelHtml}` : "";
   return [
@@ -60,13 +65,13 @@ export function insertRoutePlaceholder(detail: HTMLElement): void {
   placeRouteElement(detail, el);
 }
 
-export function markRouteUnavailable(detail: HTMLElement): void {
+export function showRouteLinks(detail: HTMLElement, start: Coordinates, target: Coordinates, linksOnly: boolean): void {
   const pending = detail.querySelector<HTMLElement>(".hikr-ext-route-pending");
   if (!pending) return;
   pending.classList.remove("hikr-ext-route-pending");
-  pending.classList.add("hikr-ext-route-unavailable");
-  pending.title = "Keine Route gefunden";
-  pending.innerHTML = `<span class="hikr-ext-route-pill"><span class="hikr-ext-route-icon" aria-hidden="true">🚗</span>–</span>`;
+  pending.title = linksOnly ? t("brouter_links") : "Keine Route gefunden";
+  const label = linksOnly ? "🚗" : "🚗 –";
+  pending.innerHTML = `<span class="hikr-ext-route-pill">${label}</span>${routeLinks(start, target)}`;
 }
 
 export function insertRouteResult(detail: HTMLElement, route: RouteCacheRecord, provider: string, startCell: string, fuel: FuelConfig, start: Coordinates, target: Coordinates): void {

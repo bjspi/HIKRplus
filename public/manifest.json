@@ -63,6 +63,10 @@
     "geolocation",
     "activeTab"
   ],
+  "optional_host_permissions": [
+    "https://valhalla1.openstreetmap.de/*",
+    "https://routing.openstreetmap.de/*"
+  ],
   "host_permissions": [
     "https://www.hikr.org/*",
     "https://api.openrouteservice.org/*",

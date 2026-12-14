@@ -1,13 +1,10 @@
 import { getRoute } from "./routing";
 import { geocodeLocation, geocodeSuggestions } from "./geocoding";
-import { DAY_MS } from "./time";
 import { cache } from "../shared/cache";
 import { toursToExcel } from "../shared/excel";
 import { devLog, devWarn, setDevLogging } from "../shared/dev-log";
 import type { MessageRequest, MessageResponse } from "../shared/messages";
-import { buildPhotoPageUrl, parsePhotoAnnotations } from "../shared/photo-annotations";
 import { SETTINGS_KEY, loadSettings, patchSettings } from "../shared/settings";
-import type { PhotoAnnotationCache } from "../shared/types";
 import { TOUR_CACHE_VERSION } from "../shared/types";
 
 async function syncDevLogging(): Promise<void> {
@@ -40,18 +37,6 @@ async function migrateWaypointCache(): Promise<void> {
   }
 }
 void migrateWaypointCache();
-
-async function fetchText(url: string): Promise<string> {
-  devLog("fetch", "GET", url);
-  const response = await fetch(url, { credentials: "include" });
-  if (!response.ok) {
-    devWarn("fetch", "non-OK", response.status, url);
-    throw new Error(`Fetch failed ${response.status}: ${url}`);
-  }
-  const text = await response.text();
-  devLog("fetch", "ok", url, `${text.length} bytes`);
-  return text;
-}
 
 function downloadExcel(bytes: Uint8Array, filename: string): Promise<void> {
   let binary = "";
@@ -115,7 +100,6 @@ async function handleMessage(message: MessageRequest): Promise<MessageResponse> 
     await cache.clearRoutes();
     return { ok: true };
   }
-  if (message.type === "FETCH_HIKR_PAGE") return { html: await fetchText(message.url) };
   if (message.type === "GEOCODE_LOCATION") return { geocode: await geocodeLocation(message.query) };
   if (message.type === "GEOCODE_SUGGESTIONS") return { geocodes: await geocodeSuggestions(message.query) };
   if (message.type === "GET_CACHED_TOUR") {
@@ -143,23 +127,6 @@ async function handleMessage(message: MessageRequest): Promise<MessageResponse> 
   if (message.type === "EXPORT_EXCEL") {
     await downloadExcel(toursToExcel(message.request), message.request.filename ?? "HIKR_TOUREN.xlsx");
     return { ok: true };
-  }
-  if (message.type === "FETCH_PHOTO_ANNOTATIONS") {
-    const { photoId } = message;
-    const cacheKey = `hikr.photo.annotations.${photoId}`;
-    const cached = (await chrome.storage.local.get(cacheKey))[cacheKey] as PhotoAnnotationCache | undefined;
-    if (cached?.expiresAt && cached.expiresAt > Date.now()) return { annotations: cached };
-    const html = await fetchText(buildPhotoPageUrl(photoId));
-    const peaks = parsePhotoAnnotations(html);
-    const record: PhotoAnnotationCache = {
-      photoId,
-      peaks,
-      fetchedAt: Date.now(),
-      expiresAt: Date.now() + 30 * DAY_MS
-    };
-    await chrome.storage.local.set({ [cacheKey]: record });
-    devLog("photo", "annotations fetched", { photoId, peaks: peaks.length });
-    return { annotations: record };
   }
   if (message.type === "MIGRATE_USERSCRIPT_SETTINGS") return migrateUserscriptSettings(message.values);
   if (message.type === "OPEN_OPTIONS_PAGE") {

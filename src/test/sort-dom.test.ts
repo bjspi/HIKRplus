@@ -50,20 +50,18 @@ describe("sortCards", () => {
       card("B", { hikrAscent: "100" }), footer("fB"),
       script
     );
-    // Second pagination page lands in its own wrapper, like the real loader does.
-    const extra = document.createElement("div");
-    extra.className = "hikr-ext-extra-page";
-    extra.append(card("C", { hikrAscent: "200" }), footer("fC"));
-    main.append(center, extra);
+    const pager = document.createElement("button");
+    pager.className = "hikr-ext-load-more";
+    center.append(card("C", { hikrAscent: "200" }), footer("fC"), pager);
+    main.append(center);
     document.body.append(main);
   }
 
-  it("orders cards ascending and merges pagination pages into one container", () => {
+  it("keeps author footers with sorted cards and the scroll trigger at the end", () => {
     buildList();
     sortCards("hikrAscent", "asc");
     expect(cardTexts()).toEqual(["B", "C", "A"]);
-    // All cards end up under content-center; the empty extra-page wrapper is dropped.
-    expect(document.querySelector(".hikr-ext-extra-page")).toBeNull();
+    expect(document.querySelector(".content-center > :last-child")?.className).toBe("hikr-ext-load-more");
     const center = document.querySelector(".content-center")!;
     expect(center.querySelectorAll(".content-list")).toHaveLength(3);
     for (const c of document.querySelectorAll<HTMLElement>(".content-list")) {

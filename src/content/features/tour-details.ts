@@ -23,9 +23,13 @@ function renderTourInto(tour: TourCacheRecord, waypoint: WaypointCacheRecord | u
     return;
   }
   const details = ensureTourPlaceholder(parent, tour.url);
-  if (parent.classList.contains("content-list")) writeTourSortData(parent, tour);
+  if (!waypoint && parent.classList.contains("content-list")) writeTourSortData(parent, tour);
   const inline = details.classList.contains("hikr-ext-tour-inline");
-  details.innerHTML = detailHtml(tour, !inline && settings.ui.waypointGmapsLinks ? waypoint : undefined, settings, inline);
+  if (!waypoint || (settings.ui.waypointGmapsLinks && !inline)) {
+    const open = details.querySelector("details[open]");
+    details.innerHTML = detailHtml(tour, waypoint, settings, inline);
+    if (open) details.querySelector("details")?.replaceWith(open);
+  }
   details.classList.remove("hikr-ext-tour-pending");
   details.dataset.tourId = tour.id;
   details.dataset.waypointId = tour.startWaypointUrl ? getWaypointId(tour.startWaypointUrl) : "";
@@ -43,21 +47,27 @@ function renderTourInto(tour: TourCacheRecord, waypoint: WaypointCacheRecord | u
 const enrichmentSeen = new Set<string>();
 const enrichmentQueue: string[] = [];
 let enrichmentActive = 0;
+let loaded = 0;
 
-function pumpEnrichment(settings: ExtensionSettings): void {
+function pumpEnrichment(context: FeatureContext): void {
   while (enrichmentActive < ENRICH_CONCURRENCY && enrichmentQueue.length > 0) {
     const url = enrichmentQueue.shift();
     if (!url) return;
     enrichmentActive++;
-    void enrichOne(url, false, settings).finally(() => {
+    void enrichOne(url, false, context.settings).then((success) => {
+      if (success) loaded++;
+    }).catch((error) => devWarn("enrich", "tour load failed", error)).finally(() => {
       enrichmentActive--;
       endWork("enrich");
-      pumpEnrichment(settings);
+      if (!enrichmentActive && !enrichmentQueue.length) {
+        context.log(t("tourdetails_loaded", { loaded, total: enrichmentSeen.size }));
+      }
+      pumpEnrichment(context);
     });
   }
 }
 
-function enqueueTours(urls: string[], settings: ExtensionSettings): void {
+function enqueueTours(urls: string[], context: FeatureContext): void {
   let added = 0;
   for (const url of urls) {
     const norm = url.replace(/\/$/, "");
@@ -68,21 +78,21 @@ function enqueueTours(urls: string[], settings: ExtensionSettings): void {
   }
   beginWork("enrich", added);
   if (added > 0) devLog("enrich", "enqueued", { added, queueLength: enrichmentQueue.length });
-  pumpEnrichment(settings);
+  pumpEnrichment(context);
 }
 
-async function enrichOne(url: string, force: boolean, settings: ExtensionSettings): Promise<void> {
+async function enrichOne(url: string, force: boolean, settings: ExtensionSettings): Promise<boolean> {
   const tour = await loadTour(url, force);
   if (!tour) {
     findTourContainer(url)?.querySelector(".hikr-ext-tour-pending")?.remove();
-    return;
+    return false;
   }
   try {
     renderTourInto(tour, undefined, settings);
   } catch (error) {
     devWarn("render", "first pass failed", url, error);
   }
-  if (!tour.startWaypointUrl) return;
+  if (!tour.startWaypointUrl) return true;
   const waypoint = await loadWaypoint(tour.startWaypointUrl, force);
   if (waypoint) {
     try {
@@ -91,6 +101,7 @@ async function enrichOne(url: string, force: boolean, settings: ExtensionSetting
       devWarn("render", "second pass failed", url, error);
     }
   }
+  return true;
 }
 
 export async function enrichVisibleTours(tourUrls: string[], force: boolean, settings: ExtensionSettings): Promise<void> {
@@ -119,12 +130,12 @@ export function ensureEnrichmentPipeline(context: FeatureContext): void {
     ? [...new Set(mainListingCards().flatMap((card) => collectHikrTourUrls(card, context.page.url)))]
     : context.page.tourUrls;
   reserveTourPlaceholders(urls);
-  enqueueTours(urls, context.settings);
+  enqueueTours(urls, context);
   document.addEventListener(EVT_TOURS_APPENDED, (event) => {
     const detail = (event as CustomEvent<{ tourUrls: string[] }>).detail;
     if (!detail?.tourUrls?.length) return;
     reserveTourPlaceholders(detail.tourUrls);
-    enqueueTours(detail.tourUrls, context.settings);
+    enqueueTours(detail.tourUrls, context);
   });
 }
 
@@ -139,6 +150,6 @@ export const tourDetailsFeature: HikrFeature = {
       return;
     }
     ensureEnrichmentPipeline(context);
-    log(t("tourdetails_loaded", { loaded: 0, total: page.tourUrls.length }));
+    log(t("tourdetails_loaded", { loaded, total: enrichmentSeen.size }));
   }
 };

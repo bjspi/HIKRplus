@@ -1,135 +1,133 @@
-import { sendMessage } from "../../shared/messages";
-import { absoluteUrl, collectHikrTourUrls } from "../../shared/url";
-import { EVT_TOURS_APPENDED, beginWork, endWork } from "../pipeline-status";
+import { t } from "../../shared/i18n";
+import { collectHikrTourUrls, mainListingCards } from "../../shared/url";
 import type { HikrFeature } from "../feature-types";
+import { fetchHikrPage } from "../hikr-page";
+import { findAuthorFooter } from "../listing-dom";
+import { EVT_TOURS_APPENDED, beginWork, endWork } from "../pipeline-status";
 
-const PAGE_SIZE = 20;
+const LOAD_AHEAD_PX = 600;
 
-function nextLink(root: ParentNode, baseUrl = location.href): string | undefined {
-  const explicit = root.querySelector<HTMLAnchorElement>("#NextLink");
-  if (explicit?.href) return absoluteUrl(explicit.getAttribute("href") ?? explicit.href, baseUrl);
-  const relNext = root.querySelector<HTMLAnchorElement>('a[rel~="next"][href]');
-  if (relNext?.href) return absoluteUrl(relNext.getAttribute("href") ?? relNext.href, baseUrl);
-
-  const anchors = [...root.querySelectorAll<HTMLAnchorElement>("a[href]")];
-  const labelled = anchors.find((anchor) => {
-    const text = (anchor.textContent ?? "").replace(/\s+/g, " ").trim();
-    return /(^|\s)(next|weiter|vor|suivant|avanti)(\s|$|[»›])|[»›]/i.test(text);
-  });
-  if (labelled?.href) return absoluteUrl(labelled.getAttribute("href") ?? labelled.href, baseUrl);
-
-  const currentSkip = skipValue(new URL(baseUrl, location.href));
-  const forwardAnchor = anchors.find((anchor) => {
-    try {
-      const href = anchor.getAttribute("href") ?? anchor.href;
-      return skipValue(new URL(href, baseUrl)) > currentSkip;
-    } catch {
-      return false;
-    }
-  });
-  return forwardAnchor?.href ? absoluteUrl(forwardAnchor.getAttribute("href") ?? forwardAnchor.href, baseUrl) : undefined;
-}
-
-function skipValue(url: URL): number {
-  return Number(url.searchParams.get("skip") ?? "0") || 0;
-}
-
-function fallbackNextUrl(pageType: string, currentUrl: string): string | undefined {
-  const url = new URL(currentUrl, location.href);
-  if (pageType === "home" && (url.pathname === "/" || url.pathname === "/index.html")) {
-    return `https://www.hikr.org/tour/?skip=${PAGE_SIZE}`;
+function nextPage(doc: Document, pageUrl: string): string | undefined {
+  const current = new URL(pageUrl);
+  const explicit = doc.querySelector("#NextLink[href]") ?? doc.querySelector("a[rel~=next][href]");
+  const links = explicit ? [explicit] : doc.querySelectorAll(".navigator a[href]");
+  for (const link of links) {
+    const next = new URL(link.getAttribute("href")!, current);
+    if (next.origin !== current.origin) continue;
+    if (next.searchParams.has("skip")) {
+      if (Number(next.searchParams.get("skip")) <= Number(current.searchParams.get("skip"))) continue;
+    } else if (!explicit) continue;
+    return next.href;
   }
-  if ((pageType === "home" || pageType === "tourList") && url.pathname === "/tour/") {
-    url.searchParams.set("skip", String(skipValue(url) + PAGE_SIZE));
-    return url.href;
-  }
-  return undefined;
 }
 
-function extractResults(doc: Document, baseUrl: string): Element | undefined {
-  const contentCenter = doc.querySelector("div.content-center");
-  if (contentCenter && collectHikrTourUrls(contentCenter, baseUrl).length > 0) return contentCenter;
-  const main = doc.querySelector("div#contentmain_swiss");
-  if (main && collectHikrTourUrls(main, baseUrl).length > 0) return main;
-  return undefined;
+function listingItems(doc: Document, compact: boolean): HTMLElement[] {
+  return compact
+    ? [...doc.querySelectorAll<HTMLElement>("#contentmain_swiss li")].filter(li => li.querySelector('a[href*="/tour/post"]'))
+    : mainListingCards(doc);
 }
 
-async function loadExtraPages(pageType: string, maxPages: number, log: (message: string) => void): Promise<void> {
-  // Held until the whole prefetch loop ends (or fails) so the pipeline never reports
-  // idle while pages are still arriving. Per-page tour URLs are dispatched inside the
-  // loop, so waypoint enrichment starts as each page lands — not only at the end.
-  beginWork("pagination");
-  try {
-    const visited = new Set([location.href]);
-    let url = nextLink(document) ?? fallbackNextUrl(pageType, location.href);
-    const target = document.querySelector("div#contentmain_swiss") ?? document.body;
-
-    for (let page = 0; url && page < maxPages; page++) {
-      const pageUrl = url;
-      if (visited.has(pageUrl) || new URL(pageUrl).origin !== location.origin) break;
-      visited.add(pageUrl);
-
-      try {
-        const response = await sendMessage<{ html: string }>({ type: "FETCH_HIKR_PAGE", url: pageUrl });
-        const doc = new DOMParser().parseFromString(response.html, "text/html");
-        const next = nextLink(doc, pageUrl);
-        const result = extractResults(doc, pageUrl);
-        if (result) {
-          result.querySelectorAll("script, style, #hikr-ext-root, .hikr-ext-panel").forEach((element) => element.remove());
-          const imported = [...result.children].map((child) => document.importNode(child, true));
-          const container = document.createElement("div");
-          container.className = "hikr-ext-extra-page";
-          container.append(...imported);
-          container.querySelectorAll<HTMLElement>("[align], [style]").forEach((element) => {
-            if (element.getAttribute("align")?.toLowerCase() === "center") element.setAttribute("align", "left");
-            if (element.style.textAlign === "center") element.style.textAlign = "left";
-          });
-          container.querySelectorAll(".navigator").forEach((el) => el.remove());
-
-          // Tour-Listen-Seiten (/tour/, Regionen): erster div.content mit Breadcrumb + h2
-          const headerDiv = container.querySelector<HTMLElement>("div.content");
-          if (headerDiv?.querySelector("h2.title, .title")) headerDiv.remove();
-
-          // Suchseiten (filter.php): float:right Edit-Link, h1.title, div.hr, br
-          const editSpan = container.querySelector<HTMLElement>('span[style*="float:right"]');
-          if (editSpan?.querySelector("a.control")) editSpan.remove();
-          const h1Title = container.querySelector<HTMLElement>("h1.title");
-          if (h1Title) {
-            let sib = h1Title.nextElementSibling;
-            while (sib && (sib.classList.contains("hr") || sib.tagName === "BR")) {
-              const next = sib.nextElementSibling;
-              sib.remove();
-              sib = next;
-            }
-            h1Title.remove();
-          }
-          target.append(container);
-          const newUrls = collectHikrTourUrls(container, pageUrl);
-
-          document.dispatchEvent(new CustomEvent(EVT_TOURS_APPENDED, { detail: { tourUrls: newUrls } }));
-        } else break;
-        log(`Suchseite ${page + 2} geladen`);
-        url = next ?? fallbackNextUrl(pageType, pageUrl);
-      } catch (error) {
-        console.warn("HIKR pagination fetch failed", pageUrl, error);
-        return;
-      }
-    }
-  } finally {
-    endWork("pagination");
+function updatePager(doc: Document, pageUrl: string) {
+  const pager = document.querySelector("#NextLink")?.closest(".navigator");
+  if (!pager) return;
+  const replacement = doc.querySelector(".navigator");
+  if (!replacement) return pager.remove();
+  for (const link of replacement.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+    link.href = new URL(link.getAttribute("href")!, pageUrl).href;
   }
+  pager.replaceWith(replacement);
+}
+
+function appendTours(doc: Document, pageUrl: string, button: HTMLElement, seen: Set<string>, compactList?: HTMLElement): string[] {
+  const fragment = document.createDocumentFragment();
+  const added: string[] = [];
+  for (const item of listingItems(doc, Boolean(compactList))) {
+    const [url] = collectHikrTourUrls(item, pageUrl);
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    added.push(url);
+    const footer = compactList ? undefined : findAuthorFooter(item);
+    fragment.append(item);
+    if (footer) fragment.append(footer);
+  }
+  fragment.querySelectorAll("script, style").forEach((el) => el.remove());
+  if (compactList) compactList.append(fragment);
+  else button.before(fragment);
+  return added;
 }
 
 export const paginationFeature: HikrFeature = {
   id: "searchPaginationLoader",
-  title: "Search Pagination Loader",
-  matchesPage: (context) => context.pageType === "searchResults" || context.pageType === "home",
+  title: "Tour pagination",
+  matchesPage: (page) => page.isTopFrame && page.pageType !== "tour" &&
+    (page.hasListings || page.pageType === "tourList"),
   run({ page, settings, log }) {
-    const maxPages = page.pageType === "home"
-      ? Math.max(0, (settings.search.homePagesToLoad ?? 3) - 1)
-      : settings.search.extraPagesToLoad;
-    if (maxPages < 1 || document.body.dataset.hikrExtPaginationDone) return;
-    document.body.dataset.hikrExtPaginationDone = "true";
-    void loadExtraPages(page.pageType, maxPages, log);
+    let next = nextPage(document, page.url);
+    if (!next || document.querySelector(".hikr-ext-load-more")) return;
+    const compact = !page.hasListings;
+    const items = listingItems(document, compact);
+    const last = items.at(-1);
+    if (!last) return;
+
+    const seen = new Set(items.flatMap(item => collectHikrTourUrls(item, page.url).slice(0, 1)));
+    const visited = new Set([page.url]);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "hikr-ext-load-more";
+    button.setAttribute("aria-live", "polite");
+    button.textContent = t("pagination_more");
+    const compactList = compact ? last.parentElement! : undefined;
+    const tail = compactList ?? findAuthorFooter(last) ?? last;
+    tail.after(button);
+
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) void load(1);
+    }, { rootMargin: "0px 0px " + LOAD_AHEAD_PX + "px" });
+    // Re-arm only on user movement. A strict filter can hide a whole page.
+    const arm = () => observer.observe(button);
+    const waitForScroll = () => window.addEventListener("scroll", arm, { once: true, passive: true });
+
+    async function load(count: number) {
+      if (button.disabled || !next) return;
+      window.removeEventListener("scroll", arm);
+      observer.disconnect();
+      button.disabled = true;
+      button.textContent = t("pagination_loading");
+      beginWork("pagination");
+      try {
+        for (let i = 0; i < count && next; i++) {
+          const url: string = next;
+          const html = await fetchHikrPage(url);
+          const doc = new DOMParser().parseFromString(html, "text/html");
+          const following = nextPage(doc, url);
+          const tourUrls = appendTours(doc, url, button, seen, compactList);
+          if (!tourUrls.length) {
+            button.textContent = t("pagination_retry");
+            return;
+          }
+          visited.add(url);
+          next = following && !visited.has(following) ? following : undefined;
+          updatePager(doc, url);
+          document.dispatchEvent(new CustomEvent(EVT_TOURS_APPENDED, { detail: { tourUrls } }));
+          log(t("pagination_added", { count: tourUrls.length }));
+        }
+        if (!next) button.remove();
+        else {
+          button.textContent = t("pagination_more");
+          waitForScroll();
+        }
+      } catch {
+        button.textContent = t("pagination_retry");
+      } finally {
+        button.disabled = false;
+        endWork("pagination");
+      }
+    }
+
+    button.addEventListener("click", () => void load(1));
+    const prefetch = page.pageType === "home" ? settings.search.homePagesToLoad - 1
+      : page.pageType === "searchResults" ? settings.search.extraPagesToLoad : 0;
+    if (prefetch > 0) void load(prefetch);
+    else waitForScroll();
   }
 };

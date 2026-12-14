@@ -1,14 +1,17 @@
+import { EVT_LISTING_DATA_CHANGED } from "../sort-data";
 import { escapeHtml as esc } from "../../shared/html";
 import { sendMessage } from "../../shared/messages";
 import { type FuelConfig } from "../../shared/fuel-cost";
-import type { Coordinates, RouteCacheRecord, RouteProviderId } from "../../shared/types";
+import type { Coordinates, RouteCacheRecord, RouteOption } from "../../shared/types";
 import { parseCoordinateInput } from "../../shared/coordinates";
 import { t } from "../../shared/i18n";
 import { devWarn } from "../../shared/dev-log";
 import { routeStartCell, routeTargetKey } from "../../shared/route-cache";
+import { isFossgis, MATRIX_TARGETS } from "../../shared/fossgis";
+import { createRouteLimiter } from "../../shared/route-limit";
 import { normalizeHikrUrl, isAutoRoutePageType } from "../../shared/url";
 import { getBrowserLocation } from "../dom";
-import { ficheRouteRowsHtml, gMapsRouteLink, insertRoutePlaceholder, insertRouteResult, markRouteUnavailable } from "./route-view";
+import { ficheRouteRowsHtml, routeLinks, insertRoutePlaceholder, insertRouteResult, showRouteLinks } from "./route-view";
 import { EVT_TOUR_READY, beginWork, endWork, isIdle, onPipelineChange, type TourReadyDetail } from "../pipeline-status";
 import type { FeatureContext, HikrFeature } from "../feature-types";
 import { ensureEnrichmentPipeline } from "./tour-details";
@@ -64,7 +67,8 @@ function syncRouteAutoStatus(): void {
   const spinner = document.getElementById("hikr-ext-route-auto-spinner");
   if (spinner) (spinner as HTMLElement).hidden = !active;
   const counter = document.getElementById("hikr-ext-route-auto-count");
-  if (counter) {
+  if (counter && !active) counter.hidden = true;
+  if (counter && active) {
     const { loaded, total } = countRoutePills();
     counter.textContent = `(${loaded}/${total})`;
     (counter as HTMLElement).hidden = !active || total === 0;
@@ -177,16 +181,19 @@ async function getCustomStart(context: FeatureContext, signal: AbortSignal): Pro
 
 interface RouteCtx {
   start: Coordinates;
-  apiKey: string;
-  provider: RouteProviderId;
+  provider: RouteOption;
   startCell: string;
   fuel: FuelConfig;
 }
+
+const MAX_PENDING_PER_TAB = 4;
 
 // Each activation owns its listener and pending results. A late response from
 // a previous origin must never update the new origin's cards or sort values.
 interface RouteRun {
   controller: AbortController;
+  schedule: ReturnType<typeof createRouteLimiter>;
+  log: FeatureContext["log"];
   routes: Map<string, Promise<RouteCacheRecord | undefined>>;
   context: Promise<RouteCtx | undefined>;
 }
@@ -205,16 +212,17 @@ function stopRouting(clearResults = false): void {
   if (!clearResults) return;
   displayed.clear();
   document.querySelectorAll(".hikr-ext-route-result, .hikr-ext-list-route, .hikr-ext-fiche-route-row").forEach((el) => el.remove());
-  for (const card of document.querySelectorAll<HTMLElement>("[data-hikr-drive-duration]")) {
+  const cards = document.querySelectorAll<HTMLElement>("[data-hikr-drive-duration]");
+  for (const card of cards) {
     delete card.dataset.hikrDriveDuration;
     delete card.dataset.hikrDriveDistance;
   }
+  if (cards.length) document.dispatchEvent(new Event(EVT_LISTING_DATA_CHANGED));
 }
 
 async function resolveRouteContext(context: FeatureContext, signal: AbortSignal): Promise<RouteCtx | undefined> {
   const { provider } = context.settings;
-  const apiKey = provider.apiKeys[provider.routeProvider];
-  if (!apiKey) {
+  if (provider.routeProvider !== "brouter" && !isFossgis(provider.routeProvider) && !provider.apiKeys[provider.routeProvider]) {
     context.log("Kein API-Key für die Routenberechnung verfügbar");
     return;
   }
@@ -225,21 +233,32 @@ async function resolveRouteContext(context: FeatureContext, signal: AbortSignal)
     return;
   }
   return {
-    start, apiKey, provider: provider.routeProvider,
+    start, provider: provider.routeProvider,
     startCell: routeStartCell({ start }, context.settings),
     fuel: fuelConfigFromProvider(provider)
   };
 }
 
 function fetchRoute(run: RouteRun, ctx: RouteCtx, target: Coordinates) {
+  const { provider } = ctx;
+  if (provider === "brouter") return undefined;
   const key = routeTargetKey(target);
   const pending = run.routes.get(key);
   if (pending) return pending;
-  const request = sendMessage({
-    type: "GET_ROUTE",
-    request: { provider: ctx.provider, apiKey: ctx.apiKey, mode: "driving-car", start: ctx.start, target }
-  }).then((response) => "route" in response ? response.route : undefined)
-    .catch((error) => { devWarn("route", "GET_ROUTE failed", error); return undefined; })
+  // Keep the backlog in this tab so a changed origin or disabled toggle cancels it.
+  const request = run.schedule(async () => {
+    if (run.controller.signal.aborted) return undefined;
+    const response = await sendMessage({
+      type: "GET_ROUTE",
+      request: { provider, mode: "driving-car", start: ctx.start, target }
+    });
+    return "route" in response ? response.route : undefined;
+  })
+    .catch((error) => {
+      if (run === activeRun && isFossgis(ctx.provider)) run.log(t("routing_failed"));
+      devWarn("route", "GET_ROUTE failed", error);
+      return undefined;
+    })
     .finally(() => run.routes.delete(key));
   run.routes.set(key, request);
   return request;
@@ -253,7 +272,7 @@ async function routeDetail(run: RouteRun, detail: HTMLElement, target: Coordinat
   syncRouteAutoStatus();
   const route = await fetchRoute(run, ctx, target);
   if (run !== activeRun || !detail.isConnected) return;
-  if (!route) return markRouteUnavailable(detail);
+  if (!route) return showRouteLinks(detail, ctx.start, target, ctx.provider === "brouter");
   displayed.set(routeTargetKey(target), route);
   insertRouteResult(detail, route, ctx.provider, ctx.startCell, ctx.fuel, ctx.start, target);
 }
@@ -267,8 +286,8 @@ async function routeTourPage(run: RouteRun): Promise<void> {
   const waypoint = await loadWaypoint(normalizeHikrUrl(anchor.href));
   if (!waypoint?.coordinates || run !== activeRun) return;
   const route = await fetchRoute(run, ctx, waypoint.coordinates);
-  if (!route || run !== activeRun) return;
-  const link = gMapsRouteLink(ctx.start, waypoint.coordinates);
+  if (run !== activeRun) return;
+  const link = routeLinks(ctx.start, waypoint.coordinates);
   tbody.insertAdjacentHTML("beforeend", ficheRouteRowsHtml(route, link, ctx.fuel));
 }
 
@@ -283,6 +302,8 @@ export function startAutoRouting(context: FeatureContext): void {
   const controller = new AbortController();
   const run: RouteRun = {
     controller,
+    schedule: createRouteLimiter(isFossgis(context.settings.provider.routeProvider) ? MATRIX_TARGETS : MAX_PENDING_PER_TAB),
+    log: context.log,
     routes: new Map(),
     context: resolveRouteContext(context, controller.signal).catch((error) => {
       if (activeRun === run) context.log(String(error));

@@ -1,3 +1,4 @@
+import { FOSSGIS, isFossgis } from "../shared/fossgis";
 import { escapeHtml as esc } from "../shared/html";
 import { DEFAULT_SETTINGS } from "../shared/settings";
 import { FILTER_OPTIONS, resolveFilterVisibility, resolveFilterSliderRanges, SLIDER_SCALES, type SliderKey } from "../shared/filter-settings";
@@ -179,7 +180,20 @@ function renderAllPanels(settings: ExtensionSettings, activeSection: NavSection)
         <select id="routeProvider">
           <option value="ors" ${settings.provider.routeProvider === "ors" ? "selected" : ""}>OpenRouteService</option>
           <option value="google" ${settings.provider.routeProvider === "google" ? "selected" : ""}>Google Routes</option>
+          ${Object.entries(FOSSGIS).map(([id, host]) =>
+            `<option value="${id}" ${settings.provider.routeProvider === id ? "selected" : ""}>${host.name} · FOSSGIS</option>`
+          ).join("")}
+          <option value="brouter" ${settings.provider.routeProvider === "brouter" ? "selected" : ""}>BRouter Web ↗ · ${esc(t("brouter_links"))}</option>
         </select>
+      </div>
+      <div id="communityFields" ${isFossgis(settings.provider.routeProvider) ? "" : "hidden"}>
+        <div class="field">
+          <small>${esc(t("routing_online_hint"))}</small>
+          <div class="actions">
+            <button type="button" class="btn" id="activateOnline">${esc(t("routing_enable"))}</button>
+          </div>
+          <small role="status" id="routingStatus"></small>
+        </div>
       </div>
       <div class="field">
         <label for="mapProvider">${esc(t("label_map_provider"))}</label>

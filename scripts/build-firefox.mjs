@@ -34,6 +34,10 @@ console.log("[firefox] Patche manifest.json ...");
 const manifestPath = join(DST, "manifest.json");
 const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
 
+// Firefox 109–127 reads optional host patterns from optional_permissions.
+manifest.optional_permissions = manifest.optional_host_permissions;
+delete manifest.optional_host_permissions;
+
 // Firefox-spezifische Einstellungen
 manifest.browser_specific_settings = {
   gecko: {

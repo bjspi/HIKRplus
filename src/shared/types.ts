@@ -12,7 +12,8 @@ export type PageType =
 
 export type TourListPageType = "home" | "region" | "tourList" | "searchResults" | "waypoint";
 
-export type RouteProviderId = "ors" | "google";
+export type RouteProviderId = "ors" | "google" | "valhalla" | "osrm";
+export type RouteOption = RouteProviderId | "brouter";
 export type MapProviderId = "mapy" | "osm";
 export type TravelMode = "driving-car";
 
@@ -59,9 +60,9 @@ export interface ExtensionSettings {
   language: AppLocale;
   features: FeatureSettings;
   provider: {
-    routeProvider: RouteProviderId;
+    routeProvider: RouteOption;
     mapProvider: MapProviderId;
-    apiKeys: Partial<Record<RouteProviderId | MapProviderId, string>>;
+    apiKeys: Partial<Record<"ors" | "google" | "mapy", string>>;
     orsRateLimitPerMinute: number;
     fuelPricePerLitre: number;
     fuelConsumptionLPer100km: number;
@@ -200,7 +201,6 @@ export interface WaypointCacheRecord {
 
 export interface RouteRequest {
   provider: RouteProviderId;
-  apiKey: string;
   mode: TravelMode;
   start: Coordinates;
   target: Coordinates;

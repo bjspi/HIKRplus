@@ -1,3 +1,4 @@
+import { FOSSGIS, isFossgis } from "../../shared/fossgis";
 import { escapeHtml as esc } from "../../shared/html";
 import { t } from "../../shared/i18n";
 import { isAutoRoutePageType } from "../../shared/url";
@@ -27,6 +28,14 @@ export const panelFeature: HikrFeature = {
     const showAutoRoutes = routesEnabled && isAutoRoutePageType(page.pageType);
     const autoRoutes = localStorage.getItem("hikr.ext.route.auto") === "true";
     const autoRoutesActive = autoRoutes && showAutoRoutes;
+    const provider = settings.provider.routeProvider;
+    const linksOnly = provider === "brouter";
+    const credit = isFossgis(provider) ? `<small class="hikr-ext-routing-credit">
+      ${FOSSGIS[provider].name} · <a href="https://www.fossgis.de/arbeitsgruppen/osm-server/nutzungsbedingungen/" target="_blank" rel="noopener noreferrer">FOSSGIS</a><br>
+      © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors
+      (<a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener noreferrer">ODbL</a>) ·
+      <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">${esc(t("routing_fix_map"))}</a>
+    </small>` : "";
     const panel = document.createElement("section");
     panel.className = "hikr-ext-panel";
     panel.innerHTML = `
@@ -45,18 +54,19 @@ export const panelFeature: HikrFeature = {
             <ul class="hikr-ext-suggest-list" id="hikr-ext-route-start-suggestions" hidden></ul>
           </div>
           <small>${t("route_start_hint")}</small>
+          ${credit}
         </div>` : ""}
         ${showAutoRoutes
           ? `<label class="hikr-ext-panel-toggle">
           <input id="hikr-ext-route-auto" type="checkbox" ${autoRoutes ? "checked" : ""} />
-          <span>${t("route_auto_label")}</span>
+          <span>${linksOnly ? "BRouter ↗ · " + esc(t("brouter_links")) : t("route_auto_label")}</span>
           <span class="hikr-ext-route-auto-count" id="hikr-ext-route-auto-count" aria-hidden="true" hidden></span>
           <span class="hikr-ext-route-auto-spinner" id="hikr-ext-route-auto-spinner" aria-hidden="true" hidden></span>
         </label>`
           : ""}
         <div class="hikr-ext-button-row">
           ${detailsButton}
-          ${routesEnabled ? `<button class="hikr-ext-btn" data-hikr-action="routes"${autoRoutesActive ? " hidden" : ""}>${t("panel_btn_routes")}</button>` : ""}
+          ${routesEnabled ? `<button class="hikr-ext-btn" data-hikr-action="routes"${autoRoutesActive ? " hidden" : ""}>${linksOnly ? "BRouter ↗" : t("panel_btn_routes")}</button>` : ""}
           ${isTour || !settings.features.startpointMap || (!hasTours && !page.waypointUrls.length) ? "" : `<button class="hikr-ext-btn" data-hikr-action="map">${t("panel_btn_map")}</button>`}
           ${isTour || !settings.features.excelExport || !hasTours ? "" : `<button class="hikr-ext-btn" data-hikr-action="excel">${t("panel_btn_excel")}</button>`}
           ${hasTours && page.pageType === "searchResults"
@@ -74,6 +84,10 @@ export const panelFeature: HikrFeature = {
     `;
     root.append(panel);
     setupPanelLayout(panel);
+    // Filters and sort menus can expand after initial positioning.
+    new ResizeObserver(() => {
+      if (!panel.classList.contains("hikr-ext-panel-dragging")) reclamp(panel);
+    }).observe(panel);
   }
 };
 
@@ -210,6 +224,9 @@ function applyAbsolute(panel: HTMLElement, left: number, top: number): void {
 // collapse/expand size change). CSS edge anchoring already tracks the edge; this only
 // pulls the panel back if it would now overflow the opposite edge or exceed the height.
 function reclamp(panel: HTMLElement): void {
+  if (!panelPos && panel.getBoundingClientRect().bottom > window.innerHeight - VIEWPORT_MARGIN) {
+    panelPos = posFromRect(panel.getBoundingClientRect());
+  }
   if (panelPos) setPanelPos(panel, panelPos);
 }
 

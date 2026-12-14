@@ -1,3 +1,4 @@
+import { collectForm, restoreForm } from "../search-form";
 import { escapeHtml as esc } from "../../shared/html";
 import { t } from "../../shared/i18n";
 import { sendMessage } from "../../shared/messages";
@@ -8,32 +9,6 @@ const FORM_KEY = "hikr.ext.explore.form";
 
 function newPresetId(): string {
   return `preset_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-}
-
-function collectForm(form: HTMLFormElement): Record<string, string | boolean> {
-  const data: Record<string, string | boolean> = {};
-  form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input, select, textarea").forEach((input) => {
-    if (!input.name || !input.offsetParent) return;
-    if (input instanceof HTMLInputElement && ["button", "submit", "reset", "hidden"].includes(input.type)) return;
-    if (input.name === "rando_hours" || input.name === "rando_minutes") return;
-    if (input instanceof HTMLInputElement && input.type === "radio") {
-      if (input.checked) data[input.name] = input.value;
-    } else if (input instanceof HTMLInputElement && input.type === "checkbox") data[input.name] = input.checked;
-    else data[input.name] = input.value;
-  });
-  return data;
-}
-
-function restoreForm(form: HTMLFormElement, data: Record<string, string | boolean>) {
-  form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input, select, textarea").forEach((input) => {
-    if (!input.name || !(input.name in data) || !input.offsetParent) return;
-    const value = data[input.name];
-    if (input instanceof HTMLInputElement && input.type === "radio") input.checked = String(value) === input.value;
-    else if (input instanceof HTMLInputElement && input.type === "checkbox") input.checked = value === true;
-    else input.value = String(value);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-  });
 }
 
 function renderPresetPicker(form: HTMLFormElement, initialSettings: ExtensionSettings): void {
@@ -67,7 +42,10 @@ function renderPresetPicker(form: HTMLFormElement, initialSettings: ExtensionSet
     const select = (event.target as HTMLElement).closest<HTMLSelectElement>("#hikr-ext-search-preset");
     if (!select?.value) return;
     const preset = settings.searchPresets.find((entry) => entry.id === select.value);
-    if (preset) restoreForm(form, preset.fields);
+    if (preset) {
+      restoreForm(form, preset.fields);
+      localStorage.setItem(FORM_KEY, JSON.stringify(collectForm(form)));
+    }
   });
 
   async function handlePresetClick(event: MouseEvent) {
@@ -216,17 +194,20 @@ export const exploreFormFeature: HikrFeature = {
   run({ settings }) {
     const form = document.querySelector<HTMLFormElement>('form[action*="filter.php"]');
     if (!form) return;
+    let restoreTimer: number | undefined;
     const saved = localStorage.getItem(FORM_KEY) ?? localStorage.getItem("formData");
     if (saved) {
       try {
         const data = JSON.parse(saved) as Record<string, string | boolean>;
         restoreForm(form, data);
-        setTimeout(() => restoreForm(form, data), 150);
+        restoreTimer = window.setTimeout(() => restoreForm(form, data), 150);
       } catch (error) {
         console.warn("HIKR form restore failed", error);
       }
     }
-    form.addEventListener("change", () => {
+    form.addEventListener("change", (event) => {
+      if (!event.isTrusted && !(event.target instanceof HTMLInputElement && event.target.name === "coordinates")) return;
+      window.clearTimeout(restoreTimer);
       localStorage.setItem(FORM_KEY, JSON.stringify(collectForm(form)));
     });
     renderPresetPicker(form, settings);
