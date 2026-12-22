@@ -8,7 +8,11 @@ Compare tours on [hikr.org](https://www.hikr.org/) without opening every report.
 
 **[Download the latest release](https://github.com/bjspi/HIKRplus/releases/latest)** · [Install or update](#install-or-update) · [Plan a tour](#plan-a-tour) · [Set up driving times](#driving-times-and-fuel-costs) · [Changelog](CHANGELOG.md)
 
-![A HIKR listing with tour stats, waypoints and driving time](screenshots/inline-tour-details.jpg)
+![HIKR search results with tour stats, driving times and the filter panel](screenshots/search-results.jpg)
+
+HikrPlus gives the home page, search and tour reports one consistent, wider layout and hides ad boxes.
+
+![HIKR home page with tour stats in the list of latest reports](screenshots/home-page.jpg)
 
 ## Install or update
 
@@ -35,11 +39,11 @@ To find a hike within a 90-minute drive of Innsbruck, [set up a travel-time prov
 The search center and your departure point are independent. You can search around a mountain village and calculate the drive from home. Save frequently used search centers under **Options → Saved center locations**. HikrPlus also remembers the visible search fields between visits.
 
 <details>
-<summary>See address suggestions and saved searches</summary>
+<summary>See the search form and address suggestions</summary>
 
-![Place suggestions in the radius search field](screenshots/radius-search-address-autocomplete.jpg)
+![Two-column HIKR search form with search presets and saved locations](screenshots/search-form.jpg)
 
-![Named search presets on the HIKR search form](screenshots/search-presets.jpg)
+<img src="screenshots/radius-search-address-autocomplete.jpg" width="650" alt="Place suggestions in the radius search field">
 
 </details>
 
@@ -72,12 +76,12 @@ For HIKR's own pagination, turn off **Options → Features → Load tours while 
 
 Drag the panel by its header. Click **–** to collapse it and click the small icon to reopen it. HikrPlus remembers the position and collapsed state. The available buttons depend on the page. For example, sorting and snow research appear on search results.
 
-The home page, search and tour reports share HIKR's visual style. Styles load early to reduce flicker, and wider screens fit search fields and long waypoint lists into two columns. Adjust **Wide HIKR layout** and the display language under **Options → Search**. German, English, Italian and French are available. Some controls and export headings remain in German.
+The home page, search and tour reports share HIKR's visual style. Styles load early to reduce flicker, ad boxes stay hidden, and wider screens fit search fields and long waypoint lists into two columns. Adjust **Wide HIKR layout** and the display language under **Options → Search**. German, English, Italian and French are available. Some controls and export headings remain in German.
 
 <details>
-<summary>See tour details on a watchlist</summary>
+<summary>See a tour with expanded waypoints</summary>
 
-![Tour details in a personal HIKR watchlist](screenshots/inline-details-watchlist.jpg)
+![Tour stats, driving time and an expanded waypoint list](screenshots/inline-tour-details.jpg)
 
 </details>
 
@@ -108,7 +112,7 @@ To display **one-way ⇄ round-trip fuel costs**, enter both a fuel price in €
 <details>
 <summary>See driving distance and time in a tour report</summary>
 
-![Driving distance and duration in a tour's information table](screenshots/driving-time-on-tour-page.jpg)
+![Driving distance, duration and fuel cost in a tour's information table](screenshots/driving-time-on-tour-page.jpg)
 
 </details>
 
@@ -126,16 +130,27 @@ Routing data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyr
 
 Open **❄ Umkreis ↗** in the panel, enter a place, a radius and a period, and HikrPlus lists annotated photos from matching tours by elevation. The report has its own address, so you can reload, bookmark or share it. HikrPlus remembers the last radius and period and lists recent places below the form. The link is also under **Options → Search**.
 
+![Snow report for Engelberg with photos sorted by elevation](screenshots/snow-report.jpg)
+
 ### Maps and waypoints
 
-Click **Map** to see tour starting points with coordinates. Click a marker for details. The map uses OpenStreetMap by default. To use Mapy outdoor tiles, verify your Mapy.com key in the provider settings.
+Click **Map** to see tour starting points with coordinates. Click a marker for details. The map uses OpenStreetMap by default. To use Mapy outdoor tiles, verify your Mapy.com key in the provider settings. The screenshot shows Mapy tiles.
+
+<details>
+<summary>See starting points on the map</summary>
+
+![Starting points of eight tours around Innsbruck on a map](screenshots/start-point-map.jpg)
+
+</details>
 
 Use the **↗** beside a waypoint to open it in your preferred map. Under **Options → Tour details**, choose nakarte.me, ppete, Google Maps, OpenStreetMap, OpenTopoMap, Mapy.cz, swisstopo, BergFex or a custom URL with `{lat}`, `{lng}` and `{zoom}`.
 
 Coordinates in the page text, including Swiss **CH X / CH Y** values, get a link icon that opens Google Maps in a new tab.
 
+<img src="screenshots/coordinate-links.jpg" width="420" alt="Link icons beside WGS84 and Swiss coordinates">
+
 <details>
-<summary>See external map links in a waypoint list</summary>
+<summary>See external map links beside waypoints</summary>
 
 ![Arrows beside waypoints open an external map](screenshots/waypoint-external-map-links.jpg)
 
@@ -148,7 +163,7 @@ Hover over a tour, waypoint or user link for a preview. Adjust the delay under *
 <details>
 <summary>See a tour preview</summary>
 
-<img src="screenshots/hover-tour-preview.jpg" width="510" alt="Tour preview with difficulty grades and waypoints">
+![Large tour preview with difficulty grades and waypoints](screenshots/hover-tour-preview.jpg)
 
 </details>
 
@@ -157,13 +172,6 @@ Hover over a tour, waypoint or user link for a preview. Adjust the delay under *
 Search for recent reports in the area, then click **❄ Schneelagen**. HikrPlus groups photos by the peaks that contributors marked and sorts the peaks by elevation. Open a thumbnail to inspect the annotations and judge the snow cover yourself. Check the report date and local conditions before relying on a photo.
 
 By default, each photo appears under its highest annotated peak. To list it under every marked peak, uncheck **Nur höchsten Gipfel pro Bild anzeigen** under **Options → Search**. The lightbox shows all annotations either way. The **JSON** button is for exporting peak names, elevations, photo URLs and source reports.
-
-<details>
-<summary>See photos grouped by elevation</summary>
-
-<img src="screenshots/snow-conditions-research.jpg" width="680" alt="Snow research results grouped by peak with photo thumbnails">
-
-</details>
 
 ### Excel shortlist
 
