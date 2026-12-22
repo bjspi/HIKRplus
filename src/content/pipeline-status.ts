@@ -4,6 +4,8 @@ import type { Coordinates } from "../shared/types";
 // Cross-feature DOM events used to pipeline the work without import cycles
 // (routes.ts already imports tour-details, so a direct callback would be circular).
 export const EVT_TOURS_APPENDED = "hikr:ext:tours-appended";
+// Tours skipped because of a filter are loading after all.
+export const EVT_TOURS_RESUMED = "hikr:ext:tours-resumed";
 export const EVT_TOUR_READY = "hikr:ext:tour-ready";
 
 export interface TourReadyDetail {

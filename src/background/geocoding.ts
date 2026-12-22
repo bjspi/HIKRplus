@@ -65,7 +65,7 @@ async function photonFeatures(query: string, limit: number): Promise<unknown[]> 
   const url = new URL("https://photon.komoot.io/api/");
   url.searchParams.set("q", query.trim());
   url.searchParams.set("limit", String(limit));
-  url.searchParams.set("lang", language ?? "de");
+  url.searchParams.set("lang", language === "it" ? "default" : language ?? "de"); // Photon rejects "it"
   await waitForGeocodeCooldown();
   const response = await fetch(url, { headers: { Accept: "application/json" } });
   if (!response.ok) throw new Error(`Photon geocoding failed: ${response.status}`);

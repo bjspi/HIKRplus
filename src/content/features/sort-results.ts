@@ -5,7 +5,7 @@ import {
   isDriveKey
 } from "../../shared/sort";
 import type { FeatureContext } from "../feature-types";
-import { EVT_TOURS_APPENDED, isIdle, listingReady, onPipelineChange } from "../pipeline-status";
+import { EVT_TOURS_APPENDED, EVT_TOURS_RESUMED, isIdle, listingReady, onPipelineChange } from "../pipeline-status";
 import { ensureAllCardGrades, hasDriveData, sortCards } from "../sort-data";
 import { ensureEnrichmentPipeline } from "./tour-details";
 import { startAutoRouting } from "./routes";
@@ -126,6 +126,7 @@ let cancelPendingSort: (() => void) | undefined;
 function requestSort(context: FeatureContext): void {
   if (!watchingPages) {
     document.addEventListener(EVT_TOURS_APPENDED, () => requestSort(context));
+    document.addEventListener(EVT_TOURS_RESUMED, () => requestSort(context));
     watchingPages = true;
   }
   cancelPendingSort?.();

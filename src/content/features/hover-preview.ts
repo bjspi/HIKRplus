@@ -1,5 +1,6 @@
 import type { HikrFeature } from "../feature-types";
 import { sendMessage } from "../../shared/messages";
+import { linkCoordinates } from "./coordinate-links";
 import { annotateWaypointAnchors } from "./waypoint-gmaps-links";
 
 export const hoverPreviewFeature: HikrFeature = {
@@ -47,6 +48,7 @@ export const hoverPreviewFeature: HikrFeature = {
       if (doc.querySelector(`script[data-hikr-ext-bridge="${key}"]`)) return;
       const script = doc.createElement("script");
       script.dataset.hikrExtBridge = key;
+      script.dataset.preview = "true";
       script.src = src;
       script.async = false;
       doc.documentElement.appendChild(script);
@@ -68,14 +70,14 @@ export const hoverPreviewFeature: HikrFeature = {
         display: inline-flex !important;
         align-items: center !important;
         justify-content: center !important;
-        width: 15px !important;
-        height: 15px !important;
+        width: 18px !important;
+        height: 18px !important;
         margin-left: 5px !important;
         border: 1px solid #ccc !important;
         border-radius: 3px !important;
-        color: #999 !important;
+        color: #6b6360 !important;
         text-decoration: none !important;
-        font-size: 10px !important;
+        font-size: 12px !important;
         vertical-align: middle !important;
         line-height: 1 !important;
         opacity: 0.85;
@@ -99,12 +101,13 @@ export const hoverPreviewFeature: HikrFeature = {
     iframe.addEventListener("load", () => {
       try {
         const doc = iframe.contentDocument;
-        if (!doc) return;
+        if (!doc || doc.URL === "about:blank") return;
         if (enableGallery) inject(doc, "gallery", galleryUrl);
         if (enableMinimap) inject(doc, "minimap", minimapUrl);
         bridgeExternalMapLinks(doc);
         if (enableGmapsLinks) {
           injectGmapsLinkStyle(doc);
+          linkCoordinates(doc.body);
           void annotateWaypointAnchors(doc, settings).then(() => bridgeExternalMapLinks(doc)).catch(() => undefined);
         }
       } catch (error) {
@@ -125,34 +128,42 @@ export const hoverPreviewFeature: HikrFeature = {
     let hideTimer: number | undefined;
     let activeAnchor: HTMLAnchorElement | undefined;
 
+    // Replacing keeps previews out of the tab's back/forward history.
+    const load = (url: string) => {
+      if (iframe.contentWindow) iframe.contentWindow.location.replace(url);
+      else iframe.src = url;
+    };
+
     const show = (anchor: HTMLAnchorElement) => {
       clearTimeout(hideTimer);
+      // Moving across children of the same link must not restart the preview.
+      if (activeAnchor === anchor) return;
+      clearTimeout(showTimer);
       activeAnchor = anchor;
       if (currentDelay === 0) {
-        iframe.src = anchor.href;
+        load(anchor.href);
         overlay.removeAttribute("hidden");
         return;
       }
       showTimer = window.setTimeout(() => {
         if (activeAnchor !== anchor) return;
-        iframe.src = anchor.href;
+        load(anchor.href);
         overlay.removeAttribute("hidden");
       }, currentDelay);
     };
 
     const hide = () => {
       clearTimeout(showTimer);
-      hideTimer = window.setTimeout(() => {
-        overlay.setAttribute("hidden", "");
-        activeAnchor = undefined;
-      }, 80);
+      hideTimer = window.setTimeout(forceHide, 80);
     };
 
     const forceHide = () => {
       clearTimeout(showTimer);
       clearTimeout(hideTimer);
+      if (overlay.hasAttribute("hidden")) return;
       overlay.setAttribute("hidden", "");
       activeAnchor = undefined;
+      load("about:blank"); // stop the hidden page's map and scripts
     };
 
     // Close when clicking the dark backdrop (not the frame)

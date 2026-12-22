@@ -4,6 +4,7 @@ import { sendMessage } from "../../shared/messages";
 import { type FuelConfig } from "../../shared/fuel-cost";
 import type { Coordinates, RouteCacheRecord, RouteOption } from "../../shared/types";
 import { parseCoordinateInput } from "../../shared/coordinates";
+import { handleSuggestionKey } from "../../shared/suggestion-keys";
 import { t } from "../../shared/i18n";
 import { devWarn } from "../../shared/dev-log";
 import { routeStartCell, routeTargetKey } from "../../shared/route-cache";
@@ -155,6 +156,7 @@ function setupRouteStartSuggestions(onEdit: () => void, onCommit: () => void): v
   input.addEventListener("change", onCommit);
   input.addEventListener("blur", () => window.setTimeout(hideSuggestions, 150));
   input.addEventListener("keydown", (event) => {
+    if (handleSuggestionKey(event, safeList)) return;
     if (event.key === "Enter") { hideSuggestions(); onCommit(); }
     if (event.key === "Escape") hideSuggestions();
   });
@@ -196,6 +198,7 @@ interface RouteRun {
   log: FeatureContext["log"];
   routes: Map<string, Promise<RouteCacheRecord | undefined>>;
   context: Promise<RouteCtx | undefined>;
+  blocked: boolean; // key or address rejected, or still rate limited after retries
 }
 
 let activeRun: RouteRun | undefined;
@@ -247,7 +250,7 @@ function fetchRoute(run: RouteRun, ctx: RouteCtx, target: Coordinates) {
   if (pending) return pending;
   // Keep the backlog in this tab so a changed origin or disabled toggle cancels it.
   const request = run.schedule(async () => {
-    if (run.controller.signal.aborted) return undefined;
+    if (run.controller.signal.aborted || run.blocked) return undefined;
     const response = await sendMessage({
       type: "GET_ROUTE",
       request: { provider, mode: "driving-car", start: ctx.start, target }
@@ -255,7 +258,10 @@ function fetchRoute(run: RouteRun, ctx: RouteCtx, target: Coordinates) {
     return "route" in response ? response.route : undefined;
   })
     .catch((error) => {
-      if (run === activeRun && isFossgis(ctx.provider)) run.log(t("routing_failed"));
+      const message = String((error as Error)?.message ?? error);
+      // Every further request would fail the same way.
+      if (/failed[ :(]+(?:401|403|410|429)\b/.test(message)) run.blocked = true;
+      if (run === activeRun) run.log(`${t("routing_failed")} (${message})`);
       devWarn("route", "GET_ROUTE failed", error);
       return undefined;
     })
@@ -305,6 +311,7 @@ export function startAutoRouting(context: FeatureContext): void {
     schedule: createRouteLimiter(isFossgis(context.settings.provider.routeProvider) ? MATRIX_TARGETS : MAX_PENDING_PER_TAB),
     log: context.log,
     routes: new Map(),
+    blocked: false,
     context: resolveRouteContext(context, controller.signal).catch((error) => {
       if (activeRun === run) context.log(String(error));
       return undefined;

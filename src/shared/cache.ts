@@ -22,6 +22,8 @@ function openDb(): Promise<IDBDatabase> {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
+  // A failed open must not break the cache until the worker restarts.
+  dbPromise.catch(() => { dbPromise = undefined; });
   return dbPromise;
 }
 

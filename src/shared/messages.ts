@@ -29,7 +29,7 @@ export type MessageRequest =
   | { type: "GET_ROUTE"; request: RouteRequest }
   | { type: "EXPORT_EXCEL"; request: ExcelExportRequest }
   | { type: "MIGRATE_USERSCRIPT_SETTINGS"; values: Record<string, string | null> }
-  | { type: "OPEN_OPTIONS_PAGE" }
+  | { type: "OPEN_OPTIONS_PAGE"; section?: string }
   | { type: "OPEN_EXTERNAL_URL"; url: string };
 
 export type MessageResponse =

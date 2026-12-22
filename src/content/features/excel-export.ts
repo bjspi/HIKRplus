@@ -10,8 +10,9 @@ export const excelExportFeature: HikrFeature = {
   matchesPage: (context) => context.tourUrls.length > 0,
   run(context) {
     document.addEventListener("click", (event) => {
-      const button = (event.target as HTMLElement).closest<HTMLElement>('[data-hikr-action="excel"]');
-      if (!button) return;
+      const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-hikr-action="excel"]');
+      if (!button || button.disabled) return;
+      button.disabled = true;
       void (async () => {
         try {
           context.log("Excel wird erstellt...");
@@ -21,6 +22,8 @@ export const excelExportFeature: HikrFeature = {
           context.log(`Excel exportiert (${tours.length} Touren) → Downloads-Ordner`);
         } catch (error) {
           context.log(`Excel Fehler: ${String(error)}`);
+        } finally {
+          button.disabled = false;
         }
       })();
     });

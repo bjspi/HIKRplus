@@ -5,7 +5,7 @@ import { loadTour, ENRICH_CONCURRENCY } from "../tour-data";
 import type { ExtensionSettings, TourCacheRecord, WaypointCacheRecord } from "../../shared/types";
 import { detailHtml, ensureTourPlaceholder, findTourContainer } from "../dom";
 import { writeTourSortData } from "../sort-data";
-import { EVT_TOUR_READY, EVT_TOURS_APPENDED, beginWork, endWork, type TourReadyDetail } from "../pipeline-status";
+import { EVT_TOUR_READY, EVT_TOURS_APPENDED, EVT_TOURS_RESUMED, beginWork, endWork, type TourReadyDetail } from "../pipeline-status";
 import { loadWaypoint } from "../waypoints";
 import type { FeatureContext, HikrFeature } from "../feature-types";
 
@@ -49,10 +49,42 @@ const enrichmentQueue: string[] = [];
 let enrichmentActive = 0;
 let loaded = 0;
 
+// Tours the active filter already hides by data from the list itself. Their
+// reports are only fetched once a filter change makes them visible again.
+const deferred = new Set<string>();
+let isFilteredOut: (url: string) => boolean = () => false;
+let pipelineContext: FeatureContext | undefined;
+
+export function setEnrichmentFilter(filteredOut: (url: string) => boolean): void {
+  isFilteredOut = filteredOut;
+}
+
+export function resumeDeferredTours(): void {
+  if (!pipelineContext || !deferred.size) return;
+  const urls = [...deferred].filter((url) => !isFilteredOut(url));
+  if (!urls.length) return;
+  for (const url of urls) deferred.delete(url);
+  enrichmentQueue.push(...urls);
+  beginWork("enrich", urls.length);
+  document.dispatchEvent(new Event(EVT_TOURS_RESUMED));
+  pumpEnrichment(pipelineContext);
+}
+
+function logEnrichment(context: FeatureContext): void {
+  const status = t("tourdetails_loaded", { loaded, total: enrichmentSeen.size - deferred.size });
+  context.log(deferred.size ? `${status} · ${t("tourdetails_filtered", { count: deferred.size })}` : status);
+}
+
 function pumpEnrichment(context: FeatureContext): void {
   while (enrichmentActive < ENRICH_CONCURRENCY && enrichmentQueue.length > 0) {
     const url = enrichmentQueue.shift();
     if (!url) return;
+    if (isFilteredOut(url)) {
+      deferred.add(url);
+      endWork("enrich");
+      if (!enrichmentActive && !enrichmentQueue.length) logEnrichment(context);
+      continue;
+    }
     enrichmentActive++;
     void enrichOne(url, false, context.settings).then((success) => {
       if (success) loaded++;
@@ -60,7 +92,7 @@ function pumpEnrichment(context: FeatureContext): void {
       enrichmentActive--;
       endWork("enrich");
       if (!enrichmentActive && !enrichmentQueue.length) {
-        context.log(t("tourdetails_loaded", { loaded, total: enrichmentSeen.size }));
+        logEnrichment(context);
       }
       pumpEnrichment(context);
     });
@@ -126,6 +158,7 @@ let pipelineStarted = false;
 export function ensureEnrichmentPipeline(context: FeatureContext): void {
   if (pipelineStarted) return;
   pipelineStarted = true;
+  pipelineContext = context;
   const urls = context.page.hasListings
     ? [...new Set(mainListingCards().flatMap((card) => collectHikrTourUrls(card, context.page.url)))]
     : context.page.tourUrls;
@@ -142,7 +175,7 @@ export function ensureEnrichmentPipeline(context: FeatureContext): void {
 export const tourDetailsFeature: HikrFeature = {
   id: "tourDetailsEnrichment",
   title: "Tour Details Enrichment",
-  matchesPage: (context) => context.tourUrls.length > 0,
+  matchesPage: (context) => context.tourUrls.length > 0 && context.pageType !== "tour",
   run(context) {
     const { page, settings, log } = context;
     if (!autoloadAllowed(page.pageType, settings)) {
@@ -150,6 +183,6 @@ export const tourDetailsFeature: HikrFeature = {
       return;
     }
     ensureEnrichmentPipeline(context);
-    log(t("tourdetails_loaded", { loaded, total: enrichmentSeen.size }));
+    logEnrichment(context);
   }
 };

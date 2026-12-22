@@ -18,6 +18,10 @@ function ensureMapBackdrop(): HTMLElement {
   mapBackdrop = document.createElement("div");
   mapBackdrop.className = "hikr-ext-map-backdrop";
   mapBackdrop.setAttribute("hidden", "");
+  mapBackdrop.addEventListener("click", closeMap);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !mapBackdrop!.hidden) closeMap();
+  });
   document.body.appendChild(mapBackdrop);
   return mapBackdrop;
 }
@@ -28,6 +32,17 @@ function showMapBackdrop(): void {
 
 function hideMapBackdrop(): void {
   mapBackdrop?.setAttribute("hidden", "");
+}
+
+function closeMap(): void {
+  activeMapRun++;
+  mapLoading = false;
+  setMapButtonsLoading(false);
+  activeMap?.remove();
+  activeMap = undefined;
+  const modal = document.querySelector<HTMLElement>(".hikr-ext-map-modal");
+  if (modal) modal.style.display = "none";
+  hideMapBackdrop();
 }
 
 interface StartpointMapPoint extends MapPoint {
@@ -107,10 +122,10 @@ function setMapButtonsLoading(loading: boolean): void {
   }
 }
 
-function pinIcon(): L.DivIcon {
+function pinIcon(count: number): L.DivIcon {
   return L.divIcon({
     className: "hikr-ext-map-pin-icon",
-    html: '<span class="hikr-ext-map-pin" aria-hidden="true"></span>',
+    html: '<span class="hikr-ext-map-pin" aria-hidden="true"></span>' + (count > 1 ? `<span class="hikr-ext-map-pin-count">${count}</span>` : ""),
     iconSize: [18, 18],
     iconAnchor: [9, 9],
     popupAnchor: [0, -10]
@@ -131,15 +146,7 @@ function ensureModal(root: HTMLElement): HTMLElement {
     <div class="hikr-ext-map"></div>
   `;
   root.append(modal);
-  modal.querySelector("[data-hikr-map-close]")?.addEventListener("click", () => {
-    activeMapRun++;
-    mapLoading = false;
-    setMapButtonsLoading(false);
-    activeMap?.remove();
-    activeMap = undefined;
-    modal!.style.display = "none";
-    hideMapBackdrop();
-  });
+  modal.querySelector("[data-hikr-map-close]")?.addEventListener("click", closeMap);
   return modal;
 }
 
@@ -246,14 +253,20 @@ export const startpointMapFeature: HikrFeature = {
           }
           const bounds = L.latLngBounds([]);
           const markers = L.featureGroup().addTo(map);
+          // Tours sharing a start would hide each other under one pin.
+          const places = new Map<string, StartpointMapPoint[]>();
           for (const point of points) {
-            const latLng: L.LatLngExpression = [point.coordinates.lat, point.coordinates.lng];
-            bounds.extend(latLng);
-            L.marker(latLng, { icon: pinIcon(), title: point.title, keyboard: true })
-              .addTo(markers)
-              .bindPopup(popupHtml(point, context), { maxWidth: 360 });
+            const key = `${point.coordinates.lat},${point.coordinates.lng}`;
+            places.set(key, [...(places.get(key) ?? []), point]);
           }
-          setMapStatus(modal, `${points.length} Startpunkte`);
+          for (const group of places.values()) {
+            const { lat, lng } = group[0].coordinates;
+            bounds.extend([lat, lng]);
+            L.marker([lat, lng], { icon: pinIcon(group.length), title: group.map((point) => point.title).join("\n"), keyboard: true })
+              .addTo(markers)
+              .bindPopup(group.map((point) => popupHtml(point, context)).join("<hr>"), { maxWidth: 360, maxHeight: 340 });
+          }
+          setMapStatus(modal, urls.length ? `${points.length} Touren · ${places.size} Startpunkte` : `${points.length} Wegpunkte`);
           requestAnimationFrame(() => {
             if (runId !== activeMapRun || activeMap !== map) return;
             map.invalidateSize();
@@ -265,7 +278,7 @@ export const startpointMapFeature: HikrFeature = {
             map.invalidateSize();
             markers.bringToFront();
           }, 250);
-          context.log(`Karte: ${points.length} Startpunkte`);
+          context.log(`Karte: ${places.size} Orte`);
         } catch (error) {
           const message = String((error as { message?: unknown } | undefined)?.message ?? error);
           setMapStatus(modal, message.includes("Extension context invalidated")

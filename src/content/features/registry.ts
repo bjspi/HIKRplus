@@ -1,4 +1,5 @@
 import type { HikrFeature } from "../feature-types";
+import { coordinateLinksFeature } from "./coordinate-links";
 import { excelExportFeature } from "./excel-export";
 import { exploreFormFeature } from "./explore-form";
 import { galleryLightboxFeature } from "./gallery";
@@ -28,5 +29,6 @@ export const features: HikrFeature[] = [
   waypointListMapLinksFeature,
   startpointMapFeature,
   waypointGmapsLinksFeature,
+  coordinateLinksFeature,
   snowResearchFeature
 ];

@@ -5,20 +5,24 @@ import { sleep, DAY_MS } from "./time";
 import { cache } from "../shared/cache";
 import { devLog } from "../shared/dev-log";
 import type { MessageResponse } from "../shared/messages";
-import type { RouteCacheEntry, RouteRequest } from "../shared/types";
+import type { RouteCacheEntry, RouteRequest, RouteResult } from "../shared/types";
 import { routeTargetKey, routeCacheId, routeCacheIsFresh, toRouteCacheRecord, toRouteFailureCacheRecord } from "../shared/route-cache";
-import { isUnroutableRouteErrorMessage, routeProviders } from "../shared/route-providers";
+import { isUnroutableRouteErrorMessage, RateLimitError, routeProviders } from "../shared/route-providers";
 
 const routeInFlight = new Map<string, Promise<RouteCacheEntry>>();
 let routeCooldownQueue = Promise.resolve();
 let routeBucketUpdatedAt = 0;
 let routeTokens = 0;
+let routePausedUntil = 0;
+const RATE_LIMIT_RETRIES = 2;
 
 async function waitForRouteCooldown(settings: Awaited<ReturnType<typeof loadSettings>>): Promise<void> {
   const perMinute = Math.max(1, Number(settings.provider.orsRateLimitPerMinute) || 40);
   routeCooldownQueue = routeCooldownQueue.catch(() => undefined).then(async () => {
-    const refillMs = 60_000 / perMinute;
-    const capacity = Math.min(8, Math.max(2, Math.ceil(perMinute / 10)));
+    if (routePausedUntil > Date.now()) await sleep(routePausedUntil - Date.now());
+    const capacity = Math.min(8, Math.max(1, Math.floor(perMinute / 10)));
+    // The initial burst counts towards the first minute as well.
+    const refillMs = 60_000 / Math.max(1, perMinute - capacity);
     const now = Date.now();
     if (!routeBucketUpdatedAt) {
       routeBucketUpdatedAt = now;
@@ -84,6 +88,23 @@ async function rememberRouteSnapRadiusHint(request: RouteRequest, settings: Awai
   });
 }
 
+async function requestProvider(request: RouteRequest, settings: Awaited<ReturnType<typeof loadSettings>>): Promise<RouteResult> {
+  if (isFossgis(request.provider)) return matrixRoute(request.provider, request);
+  const cooldown = () => waitForRouteCooldown(settings);
+  for (let attempt = 0; ; attempt++) {
+    await cooldown();
+    try {
+      return await routeProviders[request.provider].getRoute(request, settings.provider, cooldown);
+    } catch (error) {
+      if (!(error instanceof RateLimitError)) throw error;
+      // One rejection pauses every waiting request.
+      routePausedUntil = Math.max(routePausedUntil, Date.now() + error.retryAfterMs);
+      routeTokens = 0;
+      if (attempt >= RATE_LIMIT_RETRIES) throw error;
+    }
+  }
+}
+
 export async function getRoute(request: RouteRequest): Promise<MessageResponse> {
   const settings = await loadSettings();
   if (request.provider !== settings.provider.routeProvider) throw new Error("Route provider changed. Reload HIKR.");
@@ -139,7 +160,6 @@ export async function getRoute(request: RouteRequest): Promise<MessageResponse> 
         expiresAt: snapHint.expiresAt
       });
     }
-    if (!isFossgis(request.provider)) await waitForRouteCooldown(settings);
     devLog("route", "provider call", {
       id,
       provider: request.provider,
@@ -148,9 +168,7 @@ export async function getRoute(request: RouteRequest): Promise<MessageResponse> 
       snapRadiiMeters: routeRequest.snapRadiiMeters
     });
     try {
-      const result = await (isFossgis(request.provider)
-        ? matrixRoute(request.provider, routeRequest)
-        : routeProviders[request.provider].getRoute(routeRequest, settings.provider));
+      const result = await requestProvider(routeRequest, settings);
       await rememberRouteSnapRadiusHint(request, settings, result.snapRadiiMeters?.target);
       const route = toRouteCacheRecord(id, routeRequest, settings, result);
       await cache.putRoute(route);

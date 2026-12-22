@@ -3,6 +3,7 @@ import { escapeHtml as esc } from "../shared/html";
 import { DEFAULT_SETTINGS } from "../shared/settings";
 import { FILTER_OPTIONS, resolveFilterVisibility, resolveFilterSliderRanges, SLIDER_SCALES, type SliderKey } from "../shared/filter-settings";
 import { buildSortGridHtml } from "../shared/sort";
+import { SNOW_REPORT_START } from "../shared/snow-report";
 import { LOCALES, t } from "../shared/i18n";
 import type { ExtensionSettings, FeatureSettings, TourListPageType } from "../shared/types";
 
@@ -339,6 +340,7 @@ function renderAllPanels(settings: ExtensionSettings, activeSection: NavSection)
         <small>${esc(t("label_home_pages_hint"))}</small>
       </div>
       <h3 style="margin:20px 0 8px;font-size:13px;color:var(--muted)">❄ Schneelagenrecherche</h3>
+      <p><a href="${SNOW_REPORT_START}" target="_blank" rel="noopener noreferrer">Schneelagenbericht im Umkreis eines Ortes öffnen ↗</a></p>
       <div class="toggle">
         <input id="snowHighestPeakOnly" type="checkbox" ${settings.ui.snowHighestPeakOnly ? "checked" : ""} />
         <div>

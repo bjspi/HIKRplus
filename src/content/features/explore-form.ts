@@ -2,6 +2,7 @@ import { collectForm, restoreForm } from "../search-form";
 import { escapeHtml as esc } from "../../shared/html";
 import { t } from "../../shared/i18n";
 import { sendMessage } from "../../shared/messages";
+import { attachPlaceSuggestions } from "../place-suggestions";
 import type { ExtensionSettings } from "../../shared/types";
 import type { HikrFeature } from "../feature-types";
 
@@ -52,7 +53,8 @@ function renderPresetPicker(form: HTMLFormElement, initialSettings: ExtensionSet
     const target = event.target as HTMLElement;
     if (target.closest("[data-hikr-search-preset-save]")) {
       const name = prompt(t("search_preset_name_prompt"), "");
-      if (!name?.trim()) {
+      if (name === null) return;
+      if (!name.trim()) {
         alert(t("search_preset_name_required"));
         return;
       }
@@ -94,55 +96,10 @@ function renderPresetPicker(form: HTMLFormElement, initialSettings: ExtensionSet
 function attachCoordGeocode(coords: HTMLInputElement): void {
   if (coords.dataset.hikrGeoReady) return;
   coords.dataset.hikrGeoReady = "true";
-  coords.setAttribute("autocomplete", "off");
-
-  const wrap = document.createElement("div");
-  wrap.className = "hikr-ext-suggest-wrap";
-  coords.parentNode!.insertBefore(wrap, coords);
-  wrap.appendChild(coords);
-
-  const list = document.createElement("ul");
-  list.className = "hikr-ext-suggest-list";
-  list.hidden = true;
-  wrap.appendChild(list);
-
-  let timer: number | undefined;
-  let seq = 0;
-  function hide() { window.clearTimeout(timer); seq++; list.hidden = true; list.innerHTML = ""; }
-
-  const isRawCoords = (q: string) => /^-?\d+[.,]\d+\s*,\s*-?\d+[.,]\d+$/.test(q.trim());
-
-  coords.addEventListener("input", () => {
-    hide();
-    const query = coords.value.trim();
-    if (isRawCoords(query) || query.length < 3) { hide(); return; }
-    const s = ++seq;
-    timer = window.setTimeout(async () => {
-      try {
-        const response = await sendMessage({ type: "GEOCODE_SUGGESTIONS", query });
-        if (s !== seq) return;
-        const geocodes = "geocodes" in response ? response.geocodes : [];
-        if (!geocodes.length) { hide(); return; }
-        list.innerHTML = geocodes.map((item) =>
-          `<li><button type="button" data-lat="${item.coordinates.lat}" data-lng="${item.coordinates.lng}">${esc(item.displayName)}</button></li>`
-        ).join("");
-        list.hidden = false;
-      } catch { if (s === seq) hide(); }
-    }, 600);
-  });
-
-  list.addEventListener("mousedown", (event) => {
-    const btn = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-lat]");
-    if (!btn) return;
-    event.preventDefault();
-    coords.value = `${btn.dataset.lat},${btn.dataset.lng}`;
+  attachPlaceSuggestions(coords, ({ coordinates }) => {
+    coords.value = `${coordinates.lat},${coordinates.lng}`;
     coords.dispatchEvent(new Event("change", { bubbles: true }));
-    hide();
-    coords.focus();
   });
-
-  coords.addEventListener("blur", () => window.setTimeout(hide, 150));
-  coords.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
 }
 
 function renderLocationPicker(form: HTMLFormElement, settings: ExtensionSettings): void {

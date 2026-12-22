@@ -18,14 +18,20 @@ function appendLink(doc: Document, anchor: HTMLAnchorElement, href: string, titl
 
 export async function annotateWaypointAnchors(root: Document | Element, settings: ExtensionSettings): Promise<number> {
   const doc = (root as Document).documentElement ? (root as Document) : ((root as Element).ownerDocument ?? document);
-  const anchors = [...root.querySelectorAll<HTMLAnchorElement>('a[href*="/dir/"]')];
+  const anchors = [...root.querySelectorAll<HTMLAnchorElement>('a[href*="/dir/"]')]
+    .filter((anchor) => !anchor.closest("li.right_list")); // page menu, not a waypoint list
   const uniqueUrls = [...new Set(anchors.map((anchor) => normalizeHikrUrl(anchor.href)).filter(isWaypointUrl))];
   if (uniqueUrls.length === 0) return 0;
   const waypoints = new Map<string, WaypointCacheRecord>();
-  for (const url of uniqueUrls) {
-    const waypoint = await loadWaypoint(url);
-    if (waypoint) waypoints.set(normalizeHikrUrl(url), waypoint);
+  let next = 0;
+  async function worker(): Promise<void> {
+    while (next < uniqueUrls.length) {
+      const url = uniqueUrls[next++]!;
+      const waypoint = await loadWaypoint(url);
+      if (waypoint) waypoints.set(url, waypoint);
+    }
   }
+  await Promise.all(Array.from({ length: Math.min(4, uniqueUrls.length) }, worker));
   let added = 0;
   for (const anchor of anchors) {
     const waypoint = waypoints.get(normalizeHikrUrl(anchor.href));

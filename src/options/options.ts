@@ -5,12 +5,15 @@ import {
 } from "./view";
 import { escapeHtml as esc } from "../shared/html";
 import { sendMessage } from "../shared/messages";
+import { parseCoordinateField } from "../shared/coordinates";
+import { handleSuggestionKey } from "../shared/suggestion-keys";
 import { parseFuelInput } from "../shared/fuel-cost";
 import { DEFAULT_SETTINGS } from "../shared/settings";
 import { FILTER_OPTIONS, resolveFilterVisibility, resolveFilterSliderRanges } from "../shared/filter-settings";
 import { type SortDir, buildSortGridHtml } from "../shared/sort";
 import { detectLocaleFromBrowser, setLocale, t, type Locale } from "../shared/i18n";
 import type {
+  Coordinates,
   ExtensionSettings,
   ExternalMapProvider,
   MapProviderId,
@@ -34,14 +37,24 @@ function checked(id: string): boolean {
 }
 
 function parseCoords(raw: string): string | undefined {
-  const cleaned = raw.replace(/[°NSEW\s]+/gi, " ").trim();
-  const match = cleaned.match(/^(-?\d+(?:[.,]\d+)?)[\s,;]+(-?\d+(?:[.,]\d+)?)$/);
-  if (!match) return undefined;
-  const lat = Number(match[1].replace(",", "."));
-  const lng = Number(match[2].replace(",", "."));
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return undefined;
-  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return undefined;
-  return `${lat},${lng}`;
+  const parsed = parseCoordinateField(raw);
+  return parsed && `${parsed.lat},${parsed.lng}`;
+}
+
+function numberInRange(id: string, fallback: number): number {
+  const input = document.getElementById(id) as HTMLInputElement;
+  const value = input.value.trim() === "" ? Number.NaN : Number(input.value);
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(Number(input.max), Math.max(Number(input.min), value));
+}
+
+// Keep the last valid value while the field holds something unreadable.
+function readFallbackStart(current: Coordinates | undefined): Coordinates | undefined {
+  const input = document.getElementById("fallbackStart") as HTMLInputElement;
+  const raw = input.value.trim();
+  const parsed = raw ? parseCoordinateField(raw) : undefined;
+  input.setAttribute("aria-invalid", String(Boolean(raw && !parsed)));
+  return raw ? parsed ?? current : undefined;
 }
 
 function newLocationId(): string {
@@ -87,7 +100,6 @@ function readSettings(current: ExtensionSettings): ExtensionSettings {
   const filters = resolveFilterVisibility(current.filters);
   for (const { key } of FILTER_OPTIONS) filters[key] = checked(`filter-visible-${key}`);
   for (const key of AUTOLOAD_KEYS) autoload[key] = checked(`autoload-${key}`);
-  const fallback = inputValue("fallbackStart").split(",").map(Number);
   const fuelPricePerLitre = parseFuelInput(inputValue("fuelPricePerLitre"));
   const fuelConsumptionLPer100km = parseFuelInput(inputValue("fuelConsumptionLPer100km"));
   return {
@@ -114,23 +126,23 @@ function readSettings(current: ExtensionSettings): ExtensionSettings {
       }
     },
     cache: {
-      routeTtlDays: Number(inputValue("routeTtlDays")) || DEFAULT_SETTINGS.cache.routeTtlDays,
-      locationClusterMeters: Math.round((Number(inputValue("clusterKm")) || DEFAULT_SETTINGS.cache.locationClusterMeters / 1000) * 1000)
+      routeTtlDays: numberInRange("routeTtlDays", DEFAULT_SETTINGS.cache.routeTtlDays),
+      locationClusterMeters: Math.round(numberInRange("clusterKm", DEFAULT_SETTINGS.cache.locationClusterMeters / 1000) * 1000)
     },
     search: {
-      extraPagesToLoad: Number(inputValue("extraPages")) || 0,
-      homePagesToLoad: Math.max(1, Number(inputValue("homePages")) || DEFAULT_SETTINGS.search.homePagesToLoad)
+      extraPagesToLoad: Math.round(numberInRange("extraPages", 0)),
+      homePagesToLoad: Math.round(numberInRange("homePages", DEFAULT_SETTINGS.search.homePagesToLoad))
     },
     location: {
       preferBrowserLocation: checked("preferBrowserLocation"),
-      fallbackStart: fallback.length >= 2 && Number.isFinite(fallback[0]) && Number.isFinite(fallback[1]) ? { lat: fallback[0], lng: fallback[1] } : undefined
+      fallbackStart: readFallbackStart(current.location.fallbackStart)
     },
     ui: {
       alwaysOpenMiniMaps: checked("alwaysOpenMiniMaps"),
       waypointGmapsLinks: checked("waypointGmapsLinks"),
       wideLayout: checked("wideLayout"),
       externalMapProvider: (inputValue("externalMapProvider") as ExternalMapProvider) || "gmaps",
-      externalMapZoom: Number(inputValue("externalMapZoom")) || 15,
+      externalMapZoom: numberInRange("externalMapZoom", 15),
       externalMapCustomTemplate: inputValue("externalMapCustom").trim() || undefined,
       hoverPreviewDelay: Number(inputValue("hoverDelay")) || 0,
       galleryPreloadCount: Math.max(0, Math.min(10, Math.round(Number(inputValue("galleryPreloadCount")) || 0))),
@@ -156,6 +168,8 @@ async function readSettingsWithMapValidation(current: ExtensionSettings): Promis
 }
 
 function getActiveSection(): NavSection {
+  const linked = location.hash.slice(1) as NavSection;
+  if (NAV_SECTIONS.includes(linked)) return linked;
   try {
     const stored = localStorage.getItem("hikr.options.tab") as NavSection | null;
     if (stored && NAV_SECTIONS.includes(stored)) return stored;
@@ -164,6 +178,7 @@ function getActiveSection(): NavSection {
 }
 
 function setActiveSection(section: NavSection) {
+  if (location.hash) history.replaceState(null, "", location.pathname); // otherwise a reload jumps back
   try { localStorage.setItem("hikr.options.tab", section); } catch { /* ignore */ }
 }
 
@@ -200,14 +215,14 @@ async function boot() {
   void refreshCacheStats();
 
   let autosaveTimer: number | undefined;
-  let statusTimer: number | undefined;
+  const statusTimers = new Map<string, number>();
 
   function flashStatus(id: string, message: string) {
     const el = document.querySelector<HTMLElement>(`#${id}`);
     if (!el) return;
     el.textContent = message;
-    window.clearTimeout(statusTimer);
-    statusTimer = window.setTimeout(() => { el.textContent = ""; }, 1600);
+    window.clearTimeout(statusTimers.get(id));
+    statusTimers.set(id, window.setTimeout(() => { el.textContent = ""; }, 1600));
   }
 
   async function autosave(rerender: boolean) {
@@ -273,6 +288,8 @@ async function boot() {
   });
 
   document.addEventListener("keydown", (event) => {
+    if ((event.target as HTMLElement).id === "newLocName"
+      && handleSuggestionKey(event, document.getElementById("locNameSuggestions"))) return;
     if (event.key === "Escape") hidLocSuggestions();
   });
 
@@ -382,7 +399,10 @@ async function boot() {
       statusEl.textContent = t("mapy_checking");
       const ok = await verifyMapyKey(inputValue("mapyKey"));
       statusEl.textContent = ok ? t("mapy_valid") : t("mapy_invalid");
-      if (!ok) (document.getElementById("mapProvider") as HTMLSelectElement).value = "osm";
+      if (!ok) {
+        (document.getElementById("mapProvider") as HTMLSelectElement).value = "osm";
+        await autosave(false);
+      }
       return;
     }
     if (target.id === "save") {

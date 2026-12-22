@@ -1,8 +1,21 @@
 import type { ExtensionSettings, RouteProviderId, RouteRequest, RouteResult } from "./types";
 import { devLog, devWarn } from "./dev-log";
 
+/** The service asks for a pause before the next request. */
+export class RateLimitError extends Error {
+  constructor(message: string, readonly retryAfterMs: number) {
+    super(message);
+  }
+}
+
+function rateLimitError(message: string, response: Response): RateLimitError {
+  const seconds = Number(response.headers.get("Retry-After"));
+  return new RateLimitError(message, seconds > 0 ? Math.min(seconds, 60) * 1000 : 20_000);
+}
+
 interface RouteProvider {
-  getRoute(input: RouteRequest, settings: ExtensionSettings["provider"]): Promise<RouteResult>;
+  // `beforeRetry` lets repeated attempts count towards the request limit too.
+  getRoute(input: RouteRequest, settings: ExtensionSettings["provider"], beforeRetry: () => Promise<void>): Promise<RouteResult>;
 }
 
 function formatDistance(meters: number): string {
@@ -59,12 +72,14 @@ interface OrsAttemptResult {
 const ORS_SNAP_RADII = [5000, 10000, 15000, 30000, 50000];
 
 function orsErrorMessage(status: number, data: unknown): string {
-  const body = data as { error?: { message?: string }; message?: string } | undefined;
-  return body?.error?.message ?? body?.message ?? `OpenRouteService failed: ${status}`;
+  const body = data as { error?: string | { message?: string }; message?: string } | undefined;
+  // The API gateway reports key problems as a plain string.
+  const error = typeof body?.error === "string" ? body.error : body?.error?.message;
+  return error ?? body?.message ?? `HTTP ${status}`;
 }
 
 export function isUnroutableRouteErrorMessage(message: string): boolean {
-  return /Could not find routable point/i.test(message);
+  return /Could not find routable point|No road connection/i.test(message);
 }
 
 function shouldRetryWithLargerRadius(response: Response, message: string): boolean {
@@ -78,13 +93,14 @@ function snapRadiusSequence(hint?: number): number[] {
 }
 
 const openRouteServiceProvider: RouteProvider = {
-  async getRoute(input, settings) {
-    const url = new URL("https://api.openrouteservice.org/v2/directions/driving-car/json");
+  async getRoute(input, settings, beforeRetry) {
+    const url = new URL("https://api.heigit.org/openrouteservice/v2/directions/driving-car/json");
     const startRadii = snapRadiusSequence(input.snapRadiiMeters?.start);
     const targetRadii = snapRadiusSequence(input.snapRadiiMeters?.target);
     const attemptCount = Math.max(startRadii.length, targetRadii.length);
     let lastAttempt: OrsAttemptResult | undefined;
     for (let index = 0; index < attemptCount; index++) {
+      if (index > 0) await beforeRetry();
       const startRadius = startRadii[Math.min(index, startRadii.length - 1)]!;
       const targetRadius = targetRadii[Math.min(index, targetRadii.length - 1)]!;
       const payload = {
@@ -135,7 +151,8 @@ const openRouteServiceProvider: RouteProvider = {
     if (!lastAttempt) throw new Error("OpenRouteService request was not executed");
     const { response, data, text, payload } = lastAttempt;
     if (!response.ok) {
-      throw new Error(`OpenRouteService failed: ${response.status} ${orsErrorMessage(response.status, data)}`);
+      const message = `OpenRouteService failed (${response.status}): ${orsErrorMessage(response.status, data)}`;
+      throw response.status === 429 ? rateLimitError(message, response) : new Error(message);
     }
     const body = data as { routes?: { summary?: { distance?: unknown; duration?: unknown } }[] } | undefined;
     const summary = body?.routes?.[0]?.summary;
@@ -184,7 +201,10 @@ const googleRoutesProvider: RouteProvider = {
         routingPreference: "TRAFFIC_UNAWARE"
       })
     });
-    if (!response.ok) throw new Error(`Google Routes failed: ${response.status}`);
+    if (!response.ok) {
+      const message = `Google Routes failed: ${response.status}`;
+      throw response.status === 429 ? rateLimitError(message, response) : new Error(message);
+    }
     const data = await response.json();
     const route = data?.routes?.[0];
     if (!route) throw new Error("Google Routes response has no route");

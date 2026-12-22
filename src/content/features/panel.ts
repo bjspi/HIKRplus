@@ -2,6 +2,7 @@ import { FOSSGIS, isFossgis } from "../../shared/fossgis";
 import { escapeHtml as esc } from "../../shared/html";
 import { t } from "../../shared/i18n";
 import { isAutoRoutePageType } from "../../shared/url";
+import { readSnowReport, snowReportUrl } from "../../shared/snow-report";
 import { positionTourNavigation } from "../layout";
 import type { HikrFeature } from "../feature-types";
 
@@ -77,7 +78,10 @@ export const panelFeature: HikrFeature = {
             ? `<button class="hikr-ext-btn" data-hikr-action="filter">Filter</button>`
             : ""}
           ${page.pageType === "searchResults" && hasTours && settings.features.snowResearch
-            ? `<button class="hikr-ext-btn" data-hikr-action="snow">❄ Schneelagen</button>`
+            ? `<button class="hikr-ext-btn" data-hikr-action="snow" title="Annotierte Fotos der sichtbaren Touren">❄ Schneelagen</button>`
+            : ""}
+          ${settings.features.snowResearch
+            ? `<a class="hikr-ext-btn" href="${esc(snowReportUrl(readSnowReport(new URL(page.url))))}" target="_blank" rel="noopener" title="Schneelagenbericht im Umkreis eines Ortes">❄ Umkreis ↗</a>`
             : ""}
         </div>
         <button class="hikr-ext-btn hikr-ext-btn-wide" data-hikr-action="options">${t("btn_options")}</button>

@@ -41,23 +41,22 @@ export function criterionLabel(key: string): string {
 
 export function parseMeters(value?: string): number {
   if (!value) return Number.NaN;
-  const match = value.match(/(\d+(?:[.,]\d+)?)/);
+  const match = value.replace(/(\d)['’.](?=\d{3}(?!\d))/g, "$1").match(/(\d+(?:[.,]\d+)?)/);
   return match ? Number(match[1].replace(",", ".")) : Number.NaN;
 }
 
 export function parseKm(value?: string): number {
   if (!value) return Number.NaN;
-  const match = value.match(/(\d+(?:[.,]\d+)?)\s*km/i);
+  const match = value.match(/(\d+(?:[.,]\d+)?)\s*(?:km|kilomet|chilomet|kilomèt)/i);
   return match ? Number(match[1].replace(",", ".")) : Number.NaN;
 }
 
 export function parseDurationMinutes(value?: string): number {
   if (!value) return Number.NaN;
   const hm = value.match(/(\d+):(\d{2})/);
-  if (hm) return Number(hm[1]) * 60 + Number(hm[2]);
-  const days = value.match(/(\d+)\s*Tag/i);
-  if (days) return Number(days[1]) * 24 * 60;
-  return Number.NaN;
+  const days = value.match(/(\d+)\s*(?:Tag|day|giorn|jour)/i);
+  if (!hm && !days) return Number.NaN;
+  return Number(days?.[1] ?? 0) * 24 * 60 + Number(hm?.[1] ?? 0) * 60 + Number(hm?.[2] ?? 0);
 }
 
 const monthNumbers = new Map<string, number>();

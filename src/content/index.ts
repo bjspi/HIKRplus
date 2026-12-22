@@ -5,6 +5,9 @@ import { detectLocaleFromBrowser, setLocale } from "../shared/i18n";
 import type { ExtensionSettings } from "../shared/types";
 import { applyLayout } from "./layout";
 import { ensureRoot } from "./dom";
+import { isSnowReport } from "../shared/snow-report";
+import { runSnowPage } from "./snow-page";
+import { prepareListingFilter } from "./features/listing-filter";
 import { features } from "./features/registry";
 
 function isContextInvalidated(error: unknown): boolean {
@@ -71,6 +74,7 @@ async function boot(): Promise<void> {
   devLog("boot", "page", page.pageType, { tours: page.tourUrls.length, waypoints: page.waypointUrls.length, url: location.href });
   applyLayout(settings);
   const root = ensureRoot();
+  if (isSnowReport(new URL(location.href))) return runSnowPage(root, settings);
   const context = {
     page,
     settings,
@@ -79,6 +83,7 @@ async function boot(): Promise<void> {
       setStatus(root, message);
     }
   };
+  if (page.hasListings) prepareListingFilter(context);
   for (const feature of features) {
     if (!settings.features[feature.id]) continue;
     if (!feature.matchesPage(page)) continue;
@@ -105,7 +110,7 @@ async function boot(): Promise<void> {
       );
     }
     if (action === "options") {
-      chrome.runtime.sendMessage({ type: "OPEN_OPTIONS_PAGE" }).catch(() => undefined);
+      chrome.runtime.sendMessage({ type: "OPEN_OPTIONS_PAGE", section: button.dataset.hikrSection }).catch(() => undefined);
     }
     if (action === "sort") {
       void import("./features/sort-results").then(({ openSortMenu }) => openSortMenu(context));

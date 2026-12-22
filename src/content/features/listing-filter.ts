@@ -6,12 +6,14 @@ import {
   type GradeStep, type FilterResult
 } from "../../shared/listing-filter";
 import { resolveFilterVisibility, resolveFilterSliderRanges, SLIDER_SCALES, type SliderKey, type FilterSliderRangeInput, type FilterVisibility } from "../../shared/filter-settings";
+import { t } from "../../shared/i18n";
 import { SETTINGS_KEY } from "../../shared/settings";
 import { mainListingCards } from "../../shared/url";
 import type { FeatureContext } from "../feature-types";
 import { EVT_TOURS_APPENDED, outstanding } from "../pipeline-status";
 import { EVT_LISTING_DATA_CHANGED, hasDriveData, readCardGradeRanks } from "../sort-data";
-import { ensureEnrichmentPipeline } from "./tour-details";
+import { findTourContainer } from "../dom";
+import { ensureEnrichmentPipeline, resumeDeferredTours, setEnrichmentFilter } from "./tour-details";
 
 interface ListingMetadata extends ListingValues {
   card: HTMLElement;
@@ -115,22 +117,42 @@ function listingMetadataFor(card: HTMLElement): CachedListingMetadata {
 }
 
 export function collectListingMetadata(root: ParentNode = document): ListingMetadata[] {
-  return mainListingCards(root).map((card) => {
-    const ranks = readCardGradeRanks(card);
-    return {
-      card,
-      ...listingMetadataFor(card),
-      hikeGrade: ranks.hikingGrade,
-      climbGrade: ranks.climbingGrade,
-      mountaineeringGrade: ranks.mountaineeringGrade,
-      skiGrade: ranks.skiGrade,
-      mountainbikeGrade: ranks.mountainbikeGrade,
-      viaFerrataGrade: ranks.viaFerrataGrade,
-      iceClimbingGrade: ranks.iceClimbingGrade,
-      snowshoeGrade: ranks.snowshoeGrade,
-      driveDuration: Number(card.dataset.hikrDriveDuration)
-    };
-  });
+  return mainListingCards(root).map(cardMetadata);
+}
+
+function cardMetadata(card: HTMLElement): ListingMetadata {
+  const ranks = readCardGradeRanks(card);
+  return {
+    card,
+    ...listingMetadataFor(card),
+    hikeGrade: ranks.hikingGrade,
+    climbGrade: ranks.climbingGrade,
+    mountaineeringGrade: ranks.mountaineeringGrade,
+    skiGrade: ranks.skiGrade,
+    mountainbikeGrade: ranks.mountainbikeGrade,
+    viaFerrataGrade: ranks.viaFerrataGrade,
+    iceClimbingGrade: ranks.iceClimbingGrade,
+    snowshoeGrade: ranks.snowshoeGrade,
+    driveDuration: Number(card.dataset.hikrDriveDuration)
+  };
+}
+
+// Grades and geodata are part of the list. Driving time is not, so it never
+// decides whether a report has to be fetched.
+export function isTourFilteredOut(url: string): boolean {
+  const value = visibleFilterState(state, activeContext?.settings.filters);
+  if (!isFilterActive(value)) return false;
+  const card = findTourContainer(url);
+  if (!card?.classList.contains("content-list")) return false;
+  return !matchesFilter(cardMetadata(card), value, false, false).visible;
+}
+
+/** Restore a saved filter before features start loading tour reports. */
+export function prepareListingFilter(context: FeatureContext): void {
+  activeContext = context;
+  const persisted = loadPersistedState();
+  if (persisted) state = visibleFilterState(persisted, context.settings.filters);
+  setEnrichmentFilter(isTourFilteredOut);
 }
 
 function driveSectionAvailable(context: FeatureContext | undefined): boolean {
@@ -153,6 +175,33 @@ function applyElementState(el: HTMLElement, result: FilterResult): void {
   if (result.unknown) el.classList.add("hikr-ext-listing-filter-muted");
 }
 
+// Without a hint, a strict filter just leaves a blank page.
+function showEmptyNotice(listings: ListingMetadata[], visible: number): void {
+  let notice = document.querySelector<HTMLElement>(".hikr-ext-filter-empty");
+  if (visible || !listings.length) return notice?.remove();
+  if (!notice) {
+    notice = document.createElement("div");
+    notice.className = "hikr-ext-filter-empty";
+    notice.setAttribute("role", "status");
+    const reset = document.createElement("button");
+    reset.type = "button";
+    reset.textContent = "Filter zurücksetzen";
+    reset.addEventListener("click", resetFilter);
+    notice.append(document.createElement("span"), reset);
+  }
+  const text = `Alle ${listings.length} geladenen Touren sind durch den Filter ausgeblendet.`;
+  if (notice.firstElementChild!.textContent !== text) notice.firstElementChild!.textContent = text;
+  if (listings[0].card.previousElementSibling !== notice) listings[0].card.before(notice);
+}
+
+function resetFilter(): void {
+  state = { ...DEFAULT_LISTING_FILTER_STATE, persist: state.persist };
+  syncPersistedState();
+  const menu = activeContext?.root.querySelector<HTMLElement>(".hikr-ext-listing-filter-menu");
+  if (menu) renderMenu(menu);
+  else applyListingFilter(state);
+}
+
 export function applyListingFilter(value: ListingFilterState): { visible: number; total: number } {
   value = visibleFilterState(value, activeContext?.settings.filters);
   let visible = 0;
@@ -165,6 +214,8 @@ export function applyListingFilter(value: ListingFilterState): { visible: number
     for (const el of meta.group) applyElementState(el, result);
   }
   updateFilterButtonState(isFilterActive(value));
+  showEmptyNotice(listings, visible);
+  resumeDeferredTours();
   return { visible, total: listings.length };
 }
 
@@ -338,6 +389,7 @@ function menuHtml(context: FeatureContext): string {
   return `
     <div class="hikr-ext-filter-head">
       <span>Filtern</span>
+      <button type="button" class="hikr-ext-filter-choose" data-hikr-action="options" data-hikr-section="filters" title="${t("filter_choose_hint")}">⚙ ${t("filter_choose")}</button>
       <span class="hikr-ext-filter-result" data-hikr-filter-result></span>
     </div>
     ${visible.hike ? `<div class="hikr-ext-filter-section">
@@ -478,9 +530,7 @@ export function openListingFilterMenu(context: FeatureContext): void {
     }
     const reset = (event.target as HTMLElement).closest("[data-hikr-filter-reset]");
     if (!reset) return;
-    state = { ...DEFAULT_LISTING_FILTER_STATE, persist: state.persist };
-    syncPersistedState();
-    renderMenu(menu);
+    resetFilter();
   });
 }
 

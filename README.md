@@ -64,7 +64,7 @@ For HIKR's own pagination, turn off **Options → Features → Load tours while 
 
 - **Difficulty** covers hiking, mountaineering, climbing, skiing, mountain biking, via ferrata, ice climbing and snowshoeing. HikrPlus recognizes German, English, Italian and French grades within each discipline. Excluding a discipline such as skiing also hides mixed tours carrying a ski grade.
 - **Missing values** stay visible by default. You can hide tours without a hiking grade, climbing grade or driving time. You can also require geodata.
-- **Options → Filters** controls which filters appear. Enable via ferrata and snowshoeing here if needed. Changing the hiking or climbing slider scale only changes the available steps. Apply the range in the panel to restrict results.
+- **Options → Filters**, also reachable through **⚙ Choose** in the filter menu, controls which filters appear. Enable via ferrata and snowshoeing here if needed. Changing the hiking or climbing slider scale only changes the available steps. Apply the range in the panel to restrict results.
 - **Filter dauerhaft anwenden und offen lassen** remembers the current filters and reopens them on subsequent visits.
 - **Options → Sortierung** sets the default order for search results. Sorting by date, grade, elevation, ascent, descent, distance or hiking duration can finish while routes are still loading. Automatic sorting by driving time or distance starts route calculations when travel times are enabled.
 
@@ -122,11 +122,17 @@ Routing data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyr
 
 **Map**, **Excel** and **❄ Schneelagen** use the visible results across pages you have already loaded. Load more tours and adjust the filters before opening a tool.
 
+### Snow report around a place
+
+Open **❄ Umkreis ↗** in the panel, enter a place, a radius and a period, and HikrPlus lists annotated photos from matching tours by elevation. The report has its own address, so you can reload, bookmark or share it. HikrPlus remembers the last radius and period and lists recent places below the form. The link is also under **Options → Search**.
+
 ### Maps and waypoints
 
 Click **Map** to see tour starting points with coordinates. Click a marker for details. The map uses OpenStreetMap by default. To use Mapy outdoor tiles, verify your Mapy.com key in the provider settings.
 
 Use the **↗** beside a waypoint to open it in your preferred map. Under **Options → Tour details**, choose nakarte.me, ppete, Google Maps, OpenStreetMap, OpenTopoMap, Mapy.cz, swisstopo, BergFex or a custom URL with `{lat}`, `{lng}` and `{zoom}`.
+
+Coordinates in the page text, including Swiss **CH X / CH Y** values, get a link icon that opens Google Maps in a new tab.
 
 <details>
 <summary>See external map links in a waypoint list</summary>

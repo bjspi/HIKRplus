@@ -7,7 +7,7 @@ import { EVT_TOURS_APPENDED, beginWork, endWork } from "../pipeline-status";
 
 const LOAD_AHEAD_PX = 600;
 
-function nextPage(doc: Document, pageUrl: string): string | undefined {
+export function nextPage(doc: Document, pageUrl: string): string | undefined {
   const current = new URL(pageUrl);
   const explicit = doc.querySelector("#NextLink[href]") ?? doc.querySelector("a[rel~=next][href]");
   const links = explicit ? [explicit] : doc.querySelectorAll(".navigator a[href]");
@@ -101,13 +101,15 @@ export const paginationFeature: HikrFeature = {
           const doc = new DOMParser().parseFromString(html, "text/html");
           const following = nextPage(doc, url);
           const tourUrls = appendTours(doc, url, button, seen, compactList);
-          if (!tourUrls.length) {
+          // A page of known tours is fine as long as another page follows.
+          if (!tourUrls.length && !following) {
             button.textContent = t("pagination_retry");
             return;
           }
           visited.add(url);
           next = following && !visited.has(following) ? following : undefined;
           updatePager(doc, url);
+          if (!tourUrls.length) continue;
           document.dispatchEvent(new CustomEvent(EVT_TOURS_APPENDED, { detail: { tourUrls } }));
           log(t("pagination_added", { count: tourUrls.length }));
         }

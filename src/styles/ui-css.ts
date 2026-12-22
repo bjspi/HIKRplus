@@ -110,7 +110,8 @@ button, input, select { font: inherit; }
   text-overflow: ellipsis;
   display: block;
 }
-.opt-suggest-list button:hover { background: var(--accent-mist); color: var(--accent-strong); }
+input[aria-invalid="true"] { border-color: #b3261e !important; }
+.opt-suggest-list button:is(:hover, .is-active) { background: var(--accent-mist); color: var(--accent-strong); }
 .cache-stats-section {
   margin-top: 22px;
   padding-top: 16px;

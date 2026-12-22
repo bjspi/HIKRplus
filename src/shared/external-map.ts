@@ -49,11 +49,15 @@ function buildHref(provider: ExternalMapProvider, lat: number, lng: number, zoom
       return `https://opentopomap.org/#marker=${zoom}/${lat}/${lng}`;
     case "custom":
       if (customTemplate && customTemplate.trim()) return applyTemplate(customTemplate.trim(), lat, lng, zoom);
-      return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+      return googleMapsUrl({ lat, lng });
     case "gmaps":
     default:
       return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}&zoom=${zoom}`;
   }
+}
+
+export function googleMapsUrl({ lat, lng }: Coordinates): string {
+  return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
 }
 
 export function externalMapUrl(coords: Coordinates, settings: ExtensionSettings): ExternalMapInfo {

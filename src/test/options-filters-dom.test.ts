@@ -14,11 +14,11 @@ it("places Filter below Sortierung and autosaves optional filter choices without
     return { ok: true };
   });
   vi.stubGlobal("chrome", { runtime: { sendMessage, getURL: (path: string) => `chrome-extension://test/${path}` } });
+  history.replaceState(null, "", "#filters"); // link in the panel's filter menu
   await import("../options/options");
   await vi.waitFor(() => expect(document.querySelector('[data-nav="filters"]')).not.toBeNull());
   const nav = [...document.querySelectorAll<HTMLElement>("[data-nav]")].map((el) => el.dataset.nav);
   expect(nav[nav.indexOf("sort") + 1]).toBe("filters");
-  document.querySelector<HTMLButtonElement>('[data-nav="filters"]')!.click();
   expect(document.querySelector('[data-panel="filters"]')!.hasAttribute("hidden")).toBe(false);
   for (const key of ["snowshoe", "via-ferrata"]) {
     const checkbox = document.querySelector<HTMLInputElement>(`#filter-visible-${key}`)!;

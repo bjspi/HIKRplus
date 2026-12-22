@@ -257,11 +257,12 @@ export const galleryLightboxFeature: HikrFeature = {
       if (event.key === "ArrowLeft") previous();
     });
 
-    document.querySelectorAll<HTMLImageElement>("#new_gallery img").forEach((image, index) => {
+    document.querySelectorAll<HTMLImageElement>("#new_gallery img").forEach((image) => {
       const link = image.closest<HTMLAnchorElement>("a[href]");
       if (!link) return;
       const originalHref = link.href;
       const thumb = image.src;
+      const index = images.length;
       const large = deriveLargeImageSrc(image, link);
       images.push({
         src: large.src,
@@ -279,11 +280,11 @@ export const galleryLightboxFeature: HikrFeature = {
       });
       link.href = large.src;
       link.addEventListener("click", (event) => {
-        if (event.ctrlKey) {
-          location.href = originalHref;
+        event.preventDefault();
+        if (event.ctrlKey || event.metaKey) {
+          window.open(originalHref, "_blank", "noopener");
           return;
         }
-        event.preventDefault();
         openAt(index);
       });
     });

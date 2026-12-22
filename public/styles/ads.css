@@ -1,0 +1,11 @@
+/* Hide Google ads. */
+ins.adsbygoogle,
+.google-auto-placed {
+  display: none !important;
+}
+/* Collapse boxes that hold nothing but an ad. Page content can also be a direct
+   parent of an ad, so it must not match. Separate rule because Firefox before 121
+   does not know :has(). */
+div:has(> ins.adsbygoogle):not(:has(> :not(ins, script, br))) {
+  display: none !important;
+}

@@ -38,6 +38,19 @@ async function migrateWaypointCache(): Promise<void> {
 }
 void migrateWaypointCache();
 
+// Address lookups, photo annotations and snap hints live outside IndexedDB and
+// would otherwise grow until the storage quota makes every write fail.
+const LOCAL_CACHE_PREFIXES = ["hikr.geocode.", "hikr.photo.annotations.", "hikr.route.snapRadius."];
+
+async function pruneLocalCache(all = false): Promise<void> {
+  const stored = await chrome.storage.local.get(null);
+  const now = Date.now();
+  const keys = Object.keys(stored).filter((key) => LOCAL_CACHE_PREFIXES.some((prefix) => key.startsWith(prefix))
+    && (all || !(Number(stored[key]?.expiresAt) > now)));
+  if (keys.length) await chrome.storage.local.remove(keys);
+}
+void pruneLocalCache().catch((error) => console.warn("HIKR cache cleanup failed", error));
+
 function downloadExcel(bytes: Uint8Array, filename: string): Promise<void> {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -94,6 +107,7 @@ async function handleMessage(message: MessageRequest): Promise<MessageResponse> 
   if (message.type === "GET_CACHE_STATS") return { stats: await cache.stats() };
   if (message.type === "CLEAR_CACHE") {
     await cache.clearAll();
+    await pruneLocalCache(true);
     return { ok: true };
   }
   if (message.type === "CLEAR_ROUTES") {
@@ -130,7 +144,8 @@ async function handleMessage(message: MessageRequest): Promise<MessageResponse> 
   }
   if (message.type === "MIGRATE_USERSCRIPT_SETTINGS") return migrateUserscriptSettings(message.values);
   if (message.type === "OPEN_OPTIONS_PAGE") {
-    await chrome.runtime.openOptionsPage();
+    if (message.section) await chrome.tabs.create({ url: chrome.runtime.getURL(`options.html#${encodeURIComponent(message.section)}`) });
+    else await chrome.runtime.openOptionsPage();
     return { ok: true };
   }
   if (message.type === "OPEN_EXTERNAL_URL") {
@@ -146,8 +161,8 @@ chrome.action.onClicked.addListener(() => void chrome.runtime.openOptionsPage())
 
 chrome.runtime.onMessage.addListener((message: MessageRequest, _sender, sendResponse) => {
   handleMessage(message).then(sendResponse).catch((error) => {
+    // The caller shows the error to the user.
     devWarn("msg", "handler threw", message.type, error);
-    console.error("HIKR handler error", message.type, error);
     sendResponse({ ok: false, error: String(error?.message ?? error) });
   });
   return true;

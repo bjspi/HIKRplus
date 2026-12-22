@@ -74,9 +74,7 @@
         if (state.mapDone) return true;
       }
     } catch (_) {}
-    var anchor = document.querySelector(
-      'a[href*="r4miniMapInit"], a[onclick*="r4miniMapInit"], a[onclick*="r4miniopen"]'
-    );
+    var anchor = document.querySelector(MAP_TRIGGER);
     if (anchor) {
       try { anchor.click(); } catch (_) {}
     }
@@ -133,6 +131,8 @@
     if (!L || !L.tileLayer || !L.control) return false;
     var map = findLeafletMap(L);
     if (!map) return false;
+    // In the preview the wheel should scroll the report, not zoom the map.
+    try { if (cfg.preview && map.scrollWheelZoom) map.scrollWheelZoom.disable(); } catch (_) {}
 
     var off = L.layerGroup();
     try { off.addTo(map); } catch (_) {}
@@ -172,10 +172,21 @@
   }
   var interval;
   var observer;
+  var MAP_TRIGGER = 'a[href*="r4miniMapInit"], a[onclick*="r4miniMapInit"], a[onclick*="r4miniopen"]';
+  function finish() {
+    if (observer) observer.disconnect();
+    clearInterval(interval);
+  }
   function tick() {
-    var mapOk = tryOpenMap();
-    var profileOk = tryOpenProfile();
-    if (mapOk) tryEnhanceLayers();
+    // Most pages have neither a minimap nor a profile.
+    var loaded = document.readyState === "complete";
+    var hasMap = document.getElementById("map") || document.querySelector(MAP_TRIGGER);
+    var hasProfile = document.querySelector('a[onclick*="show_profile"]');
+    if (loaded && !hasMap && !hasProfile) { finish(); return; }
+    var mapOk = hasMap ? tryOpenMap() : loaded;
+    var profileOk = tryOpenProfile() || (loaded && !hasProfile);
+    if (!hasMap) state.layersDone = loaded;
+    if (mapOk && hasMap) tryEnhanceLayers();
     var stop = (mapOk && profileOk && state.layersDone) || Date.now() > deadline;
     if (stop) {
       if (!state.layersDone && !warned) {
@@ -186,8 +197,7 @@
             : "[HIKR] Minimap nicht geöffnet – eigenes Layer-Control nicht hinzugefügt.");
         } catch (_) {}
       }
-      if (observer) observer.disconnect();
-      clearInterval(interval);
+      finish();
     }
   }
   interval = setInterval(tick, 400);

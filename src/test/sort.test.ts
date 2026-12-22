@@ -12,12 +12,16 @@ describe("sort value parsing", () => {
   it("parses ascent/descent metres", () => {
     expect(parseMeters("473 m")).toBe(473);
     expect(parseMeters("2981 m")).toBe(2981);
+    expect(parseMeters("1'200 m")).toBe(1200);
+    expect(parseMeters("1.200 m")).toBe(1200);
+    expect(parseMeters("12.5 m")).toBe(12.5);
     expect(parseMeters(undefined)).toBeNaN();
   });
 
   it("parses route length in km (German comma, no-space, free text)", () => {
     expect(parseKm("10,7 km")).toBeCloseTo(10.7);
     expect(parseKm("47km")).toBe(47);
+    expect(parseKm("5 Kilometer")).toBe(5);
     expect(parseKm("7 km mit recht hohem Weglos-Anteil")).toBe(7);
     expect(parseKm("s. Karte - (leider fkt die Eingabe…)")).toBeNaN();
     expect(parseKm("Gausbach - Felsengelände")).toBeNaN();
@@ -28,6 +32,7 @@ describe("sort value parsing", () => {
     expect(parseDurationMinutes("5:00")).toBe(300);
     expect(parseDurationMinutes("2 Tage")).toBe(2880);
     expect(parseDurationMinutes("1 Tag")).toBe(1440);
+    expect(parseDurationMinutes("2 Tage 5:00")).toBe(3180);
     expect(parseDurationMinutes("keine Angabe")).toBeNaN();
   });
 
