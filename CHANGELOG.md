@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.2.17 (2026-12-22)
+
+- The snow report remembers the last radius and period.
+- Up to eight recently used places appear below the snow report form. Click one to start a report there, or clear the list. The list stays on your device.
+
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.15...v0.2.17)
+
+## v0.2.16 (2026-12-22)
+
+### New
+
+- **Snow report by place:** Open **❄ Umkreis ↗** in the panel, enter a place, radius and period, and get annotated tour photos sorted by elevation on their own page. The address keeps your search, so you can reload or bookmark it.
+- Coordinates on HIKR pages, including Swiss grid coordinates, link to Google Maps in a new tab.
+- **⚙ Choose** in the filter menu opens the options where you select which filters appear.
+- A message with a reset button appears when the current filter hides every loaded tour.
+- Ad boxes on HIKR pages are hidden.
+
+### Improvements
+
+- Tours hidden by the filter are no longer fetched until you relax the filter.
+- The hover preview is larger and no longer blurs the page behind it.
+- Tours with the same starting point share a marker on the start-point map.
+
+### Fixes
+
+- OpenRouteService uses its new address, `api.heigit.org`, because the old one was shut down. Your browser may ask you to approve access to this host. Existing API keys keep working.
+- Route calculations respect the OpenRouteService limit per minute and wait before retrying. Routing errors appear in the panel.
+- The minimap warning no longer appears on pages without a map.
+- Fixed coordinates with western or southern directions. Clear the cache in the options if a previously loaded waypoint is still in the wrong place.
+- Fixed loading more tours when a page contains only known reports, opening gallery photos in a new tab, duplicate Excel exports and the snow report's JSON export.
+- Invalid values in the options no longer overwrite the saved fallback start.
+
 ## v0.2.15 (2026-12-14)
 
 ### Browsing and search
