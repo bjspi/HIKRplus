@@ -1,4 +1,5 @@
 import type { GradeFilter } from "./poi-reports";
+import { EMPTY_PLAN, type RoutePlan } from "./route-plan";
 
 export const COLLECTION_KEY = "hikr.ext.routeBuilder.collection";
 
@@ -15,9 +16,10 @@ export interface RouteCollection {
   removed: string[];
   hidden: string[];
   loaded: string[];
+  route: RoutePlan;
 }
 
-const EMPTY: RouteCollection = { places: [], filter: {}, removed: [], hidden: [], loaded: [] };
+const EMPTY: RouteCollection = { places: [], filter: {}, removed: [], hidden: [], loaded: [], route: EMPTY_PLAN };
 
 export function readCollection(): RouteCollection {
   try {

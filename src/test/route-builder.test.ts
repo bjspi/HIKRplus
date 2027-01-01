@@ -121,7 +121,7 @@ describe("reports through a place", () => {
       setItem: (key: string, value: string) => store.set(key, value),
       removeItem: (key: string) => store.delete(key)
     });
-    const collection = { places: [{ url: "https://www.hikr.org/dir/A_1", name: "A" }], filter: { skiGrade: false as const }, removed: ["r"], hidden: [], loaded: ["l"] };
+    const collection = { places: [{ url: "https://www.hikr.org/dir/A_1", name: "A" }], filter: { skiGrade: false as const }, removed: ["r"], hidden: [], loaded: ["l"], route: { stops: [{ lat: 46.9, lng: 8.8 }], roundTrip: true, tolerance: 45 } };
     expect(saveCollection(collection)).toBe(true);
     expect(readCollection()).toEqual(collection);
     clearCollection();
@@ -138,11 +138,13 @@ describe("route builder file", () => {
     places: [{ url: place, name: "Mürlenloch", coordinates: { lat: 46.97, lng: 8.78 } }],
     filter: { hikingGrade: { min: 400 }, skiGrade: false },
     layer: "swisstopo", opacity: 40,
+    route: { stops: [{ lat: 46.12, lng: 8.5 }, { lat: 46.2, lng: 8.6 }], roundTrip: true, tolerance: 45 },
     reports: [{
       url: "https://www.hikr.org/tour/post1.html", title: "Runde", date: "18 Jul 25", author: "x", grades: { hikingGrade: "T6-" }, geodataCount: 1,
       color: "#e6003c", shown: false, removed: true, places: [place],
       links: [{ url: "https://f.hikr.org/files/gps1.gpx", format: "gpx", label: "1.gpx" }],
-      tracks: [{ name: "A", points: [{ lat: 46.1234567, lng: 8.5, ele: 1200.04 }, { lat: 46.2, lng: 8.6 }] }]
+      tracks: [{ name: "A", points: [{ lat: 46.1234567, lng: 8.5, ele: 1200.04 }, { lat: 46.2, lng: 8.6 }] }],
+      text: "Start um 7 Uhr.\n\nSteil & schön."
     }]
   };
 
@@ -155,10 +157,28 @@ describe("route builder file", () => {
     expect(parseBuilderFile(text)).toEqual(expected);
   });
 
+  it("notes which report each stretch of the route comes from", () => {
+    const [a, b, c] = [{ lat: 46, lng: 8 }, { lat: 46.1, lng: 8 }, { lat: 46.2, lng: 8 }];
+    const url = builder.reports[0].url;
+    const file = JSON.parse(serializeBuilder(builder, {
+      length: 300, ascent: 0, descent: 0,
+      parts: [{ source: url, sources: [url, "https://www.hikr.org/tour/post2.html"], points: [a, b], length: 150 }, { sources: [], points: [b, c], length: 150 }]
+    }));
+    expect(file.route.parts).toMatchObject([{ reports: [url, "https://www.hikr.org/tour/post2.html"], fromMetres: 0, toMetres: 150 }, { reports: [], fromMetres: 150, toMetres: 300 }]);
+    expect(file.reports[0].text).toContain("Steil & schön.");
+  });
+
+  it("opens files written before routes existed", () => {
+    const file = JSON.parse(serializeBuilder(builder));
+    delete file.route;
+    expect(parseBuilderFile(JSON.stringify(file)).route).toEqual({ stops: [], roundTrip: false, tolerance: 30 });
+  });
+
   it("drops foreign addresses and invalid values", () => {
     const file = JSON.parse(serializeBuilder(builder));
     file.places.push({ url: "https://evil.example/dir/A_1", name: "evil" }, { url: "javascript:alert(1)", name: "evil" });
     file.reports[0].links.push({ url: "https://evil.example/hikr.org/a.gpx", format: "gpx" }, { url: "javascript:alert(1)", format: "gpx" });
+    file.route = { stops: [{ lat: "x", lng: 8 }, { lat: 46, lng: 8 }], roundTrip: "yes", tolerance: 1e9 };
     file.reports[0].color = "red;background:url(https://evil.example)";
     file.reports[0].grades.climbingGrade = "<img>";
     file.reports[0].tracks[0].points.push(["x", 8], [91, 8], null);
@@ -166,6 +186,7 @@ describe("route builder file", () => {
     const result = parseBuilderFile(JSON.stringify(file));
     expect(JSON.stringify(result)).not.toMatch(/evil|javascript|<img/);
     expect(result.reports[0].tracks[0].points).toHaveLength(2);
+    expect(result.route).toEqual({ stops: [{ lat: 46, lng: 8 }], roundTrip: false, tolerance: 80 });
   });
 
   it("rejects other files and newer versions", () => {

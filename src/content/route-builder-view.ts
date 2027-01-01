@@ -2,7 +2,9 @@ import { DIFFICULTY_FIELDS, DIFFICULTY_LABELS, DIFFICULTY_SCALES, difficultyRank
 import { escapeHtml as esc } from "../shared/html";
 import { t } from "../shared/i18n";
 import type { GradeFilter, PoiReport } from "./poi-reports";
+import { mergeParts, type PlannedRoute } from "../shared/track-network";
 import type { BuilderPlace } from "./route-collection";
+import { MAX_TOLERANCE, MIN_TOLERANCE, type RouteSource } from "./route-plan";
 
 const TRASH_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 4h11M6.5 4V2.5h3V4M4 4l.6 9.5h6.8L12 4M6.6 6.5v4.5M9.4 6.5v4.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const FIT_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -30,11 +32,15 @@ export function shellHtml(layers: [string, string][], opacity: number, minOpacit
         <div class="hikr-ext-builder-layers" role="group" aria-label="${esc(t("builder_layers"))}">
           ${layers.map(([id, label]) => `<button type="button" data-builder-layer="${id}" aria-pressed="false">${label}</button>`).join("")}
         </div>
-        <label class="hikr-ext-builder-opacity" title="${esc(t("builder_opacity_hint"))}">
+        <label class="hikr-ext-builder-slider hikr-ext-builder-opacity" title="${esc(t("builder_opacity_hint"))}">
           ${esc(t("builder_opacity"))}
           <input type="range" min="${minOpacity}" max="100" step="5" value="${opacity}" />
           <output></output>
         </label>
+      </div>
+      <div class="hikr-ext-builder-route">
+        <button type="button" class="hikr-ext-btn" data-builder="plan" aria-pressed="false" disabled title="${esc(t("builder_route_hint"))}">${esc(t("builder_route"))}</button>
+        <div class="hikr-ext-builder-plan" hidden>${planHtml()}</div>
       </div>
       <div class="hikr-ext-builder-places"></div>
       <div class="hikr-ext-builder-filter"></div>
@@ -57,6 +63,39 @@ export function shellHtml(layers: [string, string][], opacity: number, minOpacit
         <button type="button" class="hikr-ext-btn hikr-ext-builder-primary" data-builder="apply-import">${esc(t("builder_import"))}</button>
       </div>
     </div>`;
+}
+
+function planHtml(): string {
+  const button = (name: string) => `<button type="button" class="hikr-ext-btn" data-builder="route-${name}" disabled>${esc(t(`builder_route_${name}`))}</button>`;
+  return `
+    <div class="hikr-ext-builder-result"></div>
+    <small class="hikr-ext-builder-note hikr-ext-builder-route-note" role="status" hidden>${esc(t("builder_route_missed"))}</small>
+    <label><input type="checkbox" data-route-round /> ${esc(t("builder_route_round"))}</label>
+    <div class="hikr-ext-builder-plan-buttons">${["undo", "reverse", "clear", "gpx"].map(button).join("")}</div>
+    <label class="hikr-ext-builder-slider" title="${esc(t("builder_route_tolerance_hint"))}">
+      ${esc(t("builder_route_tolerance"))}
+      <input type="range" min="${MIN_TOLERANCE}" max="${MAX_TOLERANCE}" step="5" data-route-tolerance />
+      <output data-route-tolerance-value></output>
+    </label>
+    <small class="hikr-ext-builder-merged"></small>`;
+}
+
+/** Shorter parts are mere changes from one track to the next. */
+const MIN_LISTED_PART = 50;
+
+const km = (metres: number) => `${(metres / 1000).toFixed(1)} km`;
+
+/** Length, climb and the reports the route is made of. */
+export function routeResultHtml(route: PlannedRoute | undefined, stops: number, sourceOf: (url: string | undefined) => (RouteSource & { color: string }) | undefined): string {
+  if (!route?.length) return `<p>${esc(t(stops ? "builder_route_next" : "builder_route_start"))}</p>`;
+  const climb = route.ascent || route.descent ? ` · ↑ ${Math.round(route.ascent)} m · ↓ ${Math.round(route.descent)} m` : "";
+  const parts = mergeParts(route.parts.filter((part) => part.length >= MIN_LISTED_PART)).map(({ source: url, length }) => {
+    const source = sourceOf(url);
+    return source
+      ? `<li><span class="hikr-ext-builder-swatch" style="--hikr-track:${source.color}"></span><a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.title)}</a><small>${km(length)}</small></li>`
+      : `<li class="hikr-ext-builder-note"><span></span>${esc(t("builder_route_straight"))}<small>${km(length)}</small></li>`;
+  });
+  return `<strong>${km(route.length)}${climb}</strong><ol>${parts.join("")}</ol><small>${esc(t("builder_route_next"))}</small>`;
 }
 
 export function startDialogHtml(name: string, count: number): string {

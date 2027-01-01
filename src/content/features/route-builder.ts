@@ -1,7 +1,7 @@
 import L from "leaflet";
 import { devWarn } from "../../shared/dev-log";
 import { parseGeodata, trackLengthKm, type Track } from "../../shared/geodata";
-import { escapeHtml as esc } from "../../shared/html";
+import { collapseSpaces, escapeHtml as esc } from "../../shared/html";
 import { t } from "../../shared/i18n";
 import { sendMessage } from "../../shared/messages";
 import type { Coordinates, GeodataCacheRecord, GeodataLink } from "../../shared/types";
@@ -11,6 +11,8 @@ import { isOnSwissMap, mapyLayer, osmLayer, swisstopoLayer } from "../map-layers
 import { loadPoiReports, matchesGrades, type GradeFilter, type PoiReport } from "../poi-reports";
 import { BuilderFileError, parseBuilderFile, serializeBuilder, type SharedBuilder } from "../route-builder-file";
 import { filterHtml, gradeText, placesHtml, readFilter, reportLink, rowHtml, shellHtml, startDialogHtml } from "../route-builder-view";
+import { routeGpx } from "../route-plan";
+import { createRoutePlanner } from "../route-planner";
 import { clearCollection, COLLECTION_KEY, readCollection, saveCollection, type BuilderPlace, type RouteCollection } from "../route-collection";
 import { ENRICH_CONCURRENCY, loadTour } from "../tour-data";
 import { loadWaypoint } from "../waypoints";
@@ -37,6 +39,7 @@ interface BuilderReport extends PoiReport {
   links: GeodataLink[];
   tracks: Track[];
   lengthKm: number;
+  text?: string;
   row: HTMLLIElement;
   layer?: L.FeatureGroup;
 }
@@ -58,8 +61,8 @@ function savedOpacity(): number {
   return clampOpacity(Number(localStorage.getItem(OPACITY_KEY)) || 100);
 }
 
-function downloadJson(json: string, filename: string): void {
-  const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+function download(text: string, type: string, filename: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;
@@ -82,7 +85,8 @@ function popupHtml(report: BuilderReport): string {
 
 async function loadTracks(report: BuilderReport): Promise<void> {
   report.state = "loading";
-  const tour = await loadTour(report.url);
+  let tour = await loadTour(report.url);
+  if (tour && tour.reportText === undefined) tour = await loadTour(report.url, true) ?? tour;
   const links = tour?.geodataLinks ?? [];
   const tracks: Track[] = [];
   let failed = !links.length;
@@ -96,6 +100,7 @@ async function loadTracks(report: BuilderReport): Promise<void> {
     }
   }
   report.links = links;
+  report.text = tour?.reportText || undefined;
   report.tracks = tracks;
   report.lengthKm = tracks.reduce((sum, track) => sum + trackLengthKm(track), 0);
   report.state = tracks.length ? "ready" : failed ? "error" : "empty";
@@ -106,7 +111,9 @@ function toPlace({ url, name }: BuilderPlace): ActivePlace {
 }
 
 function placeName(url: string): string {
-  return decodeURIComponent(url.split("/dir/")[1]).replace(/_\d+$/, "").replace(/_/g, " ");
+  // "Name_of_the_place_123": the number at the end is the ID.
+  const words = decodeURIComponent(url.split("/dir/")[1]).split("_");
+  return (words.length > 1 ? words.slice(0, -1) : words).join(" ");
 }
 
 /** The panel button shows how many places the builder holds. */
@@ -223,13 +230,19 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
   const isVisible = (report: BuilderReport) => report.shown && report.state === "ready" && isListed(report);
   const pending = () => all().filter((report) => isListed(report) && (report.state === "idle" || report.state === "error"));
 
+  const planner = createRoutePlanner(map, $(".hikr-ext-builder-plan"), saved.route, store);
+
   function highlight(report: BuilderReport, active: boolean): void {
     report.row.classList.toggle("is-active", active);
     report.layer?.eachLayer((line) => {
       const casing = (line.options as L.PolylineOptions).interactive === false;
       (line as L.Polyline).setStyle({ weight: (casing ? 6 : 3) + (active ? 3 : 0) });
     });
-    if (active && isVisible(report)) report.layer?.bringToFront();
+    if (active && isVisible(report)) {
+      // While planning, a single track only appears as long as its row is pointed at.
+      if (planner.active) report.layer?.addTo(map);
+      report.layer?.bringToFront();
+    } else if (planner.active) report.layer?.remove();
   }
 
   function createLayer(report: BuilderReport): L.FeatureGroup {
@@ -272,7 +285,8 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
       filter,
       removed: urls(saved.removed, (report) => report.removed),
       hidden: urls(saved.hidden, (report) => !report.shown),
-      loaded: urls(saved.loaded, (report) => report.state === "ready" || report.state === "loading")
+      loaded: urls(saved.loaded, (report) => report.state === "ready" || report.state === "loading"),
+      route: planner.plan
     });
     if (!stored) devWarn("builder", "collection not stored");
   }
@@ -280,7 +294,7 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
   function refresh(): void {
     for (const report of all()) {
       report.row.hidden = !isListed(report);
-      if (isVisible(report)) report.layer?.addTo(map);
+      if (isVisible(report) && !planner.active) report.layer?.addTo(map);
       else report.layer?.remove();
     }
     const count = pending().length;
@@ -293,6 +307,10 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
     action("export").disabled = searching || loading || !places.length;
     const anyVisible = all().some(isVisible);
     action("fit").disabled = !anyVisible;
+    action("plan").disabled = !planner.active && (searching || loading || !anyVisible);
+    action("plan").setAttribute("aria-pressed", String(planner.active));
+    action("plan").textContent = t(planner.active ? "builder_route_done" : "builder_route");
+    if (!searching && !loading) planner.update(all().filter(isVisible));
     action("toggle").disabled = !all().some((report) => report.state === "ready" && isListed(report));
     action("toggle").textContent = t(anyVisible ? "builder_hide_all" : "builder_show_all");
     const removed = all().filter((report) => report.removed).length;
@@ -435,9 +453,21 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
     button.focus();
   }
 
+  const fileName = (extension: string) => {
+    const names = places.map((place) => place.name).join(" ").split(" ").filter((word) => word && word !== "-").join("-").slice(0, 60);
+    return `hikr-routen_${names}_${new Date().toISOString().slice(0, 10)}.${extension}`;
+  };
+
+  function exportGpx(): void {
+    const result = planner.result();
+    if (!result) return;
+    const name = places.map((place) => place.name).join(" – ") || t("builder_title");
+    download(routeGpx(name, result.route, result.sources), "application/gpx+xml", fileName("gpx"));
+  }
+
   function exportView(): void {
     const shared: SharedBuilder = {
-      places, filter, layer: layerId, opacity: Number(opacity.value),
+      places, filter, layer: layerId, opacity: Number(opacity.value), route: planner.plan,
       reports: [
         ...all().map((report) => ({ ...report, places: [...report.places].map((place) => place.url) })),
         ...places.flatMap((place) => place.withoutTrack.map((report) => ({
@@ -445,8 +475,7 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
         })))
       ]
     };
-    const name = places.map((place) => place.name).join("_").replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 60);
-    downloadJson(serializeBuilder(shared), `hikr-routen_${name}_${new Date().toISOString().slice(0, 10)}.json`);
+    download(serializeBuilder(shared, planner.result()?.route), "application/json", fileName("json"));
   }
 
   let imported: SharedBuilder | undefined;
@@ -466,6 +495,7 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
     stay();
     for (const place of [...places]) dropPlace(place);
     filter = shared.filter;
+    planner.setPlan(shared.route);
     for (const { coordinates, ...entry } of shared.places) {
       const place = toPlace(entry);
       places.push(place);
@@ -478,8 +508,8 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
           continue;
         }
         const entry = addReport(report, place);
-        const { color, shown, removed, links, tracks } = report;
-        Object.assign(entry, { color, shown, removed, links, tracks });
+        const { color, shown, removed, links, tracks, text } = report;
+        Object.assign(entry, { color, shown, removed, links, tracks, text });
         entry.row.style.setProperty("--hikr-track", color);
       }
       const entry = reports.get(report.url);
@@ -521,6 +551,14 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
     toggle: () => setAllShown(!all().some(isVisible)),
     restore: restoreRemoved,
     close,
+    plan() {
+      planner.setActive(!planner.active);
+      refresh();
+    },
+    "route-undo": planner.undo,
+    "route-reverse": planner.reverse,
+    "route-clear": planner.clear,
+    "route-gpx": exportGpx,
     clear: () => ask("clear"),
     stay,
     export: exportView,
@@ -569,7 +607,7 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
   async function locatePlace(place: ActivePlace): Promise<void> {
     const waypoint = await loadWaypoint(place.url);
     if (isClosed()) return;
-    if (waypoint?.name) place.name = waypoint.name.replace(/\s+/g, " ");
+    if (waypoint?.name) place.name = collapseSpaces(waypoint.name);
     renderPlaces();
     const coordinates = waypoint?.coordinates;
     if (place.url === focusUrl && !baseLayer) {

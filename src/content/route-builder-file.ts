@@ -3,7 +3,9 @@ import type { Track, TrackPoint } from "../shared/geodata";
 import type { Coordinates, GeodataLink } from "../shared/types";
 import { isTourUrl, poiUrl } from "../shared/url";
 import type { GradeFilter, PoiReport } from "./poi-reports";
+import type { PlannedRoute } from "../shared/track-network";
 import type { BuilderPlace } from "./route-collection";
+import { EMPTY_PLAN, MAX_TOLERANCE, MIN_TOLERANCE, type RoutePlan } from "./route-plan";
 
 const FORMAT = "hikr-route-builder";
 const VERSION = 1;
@@ -16,6 +18,8 @@ export interface SharedReport extends PoiReport {
   places: string[];
   links: GeodataLink[];
   tracks: Track[];
+  /** The author's full description. */
+  text?: string;
 }
 
 /** Everything needed to rebuild the view elsewhere. Settings and API keys are not part of it. */
@@ -25,6 +29,7 @@ export interface SharedBuilder {
   filter: GradeFilter;
   layer?: string;
   opacity: number;
+  route: RoutePlan;
 }
 
 export class BuilderFileError extends Error {
@@ -35,7 +40,22 @@ export class BuilderFileError extends Error {
 
 const round = (value: number) => Number(value.toFixed(6));
 
-export function serializeBuilder(builder: SharedBuilder): string {
+// Plain number lists keep the file several times smaller than the original GPX.
+const compact = (points: TrackPoint[]) => points.map(({ lat, lng, ele }) => ele === undefined ? [round(lat), round(lng)] : [round(lat), round(lng), Math.round(ele * 10) / 10]);
+
+/** Which reports describe each stretch of the route, so that their texts can be matched to it. The
+ *  first one provides the line, no report means a straight connection.
+ *  Only meant for reading: an import works the route out again from the stops. */
+function routeParts(route: PlannedRoute | undefined) {
+  let start = 0;
+  return (route?.parts ?? []).map(({ sources, points, length }) => {
+    const from = start;
+    start += length;
+    return { reports: sources, fromMetres: Math.round(from), toMetres: Math.round(start), points: compact(points) };
+  });
+}
+
+export function serializeBuilder(builder: SharedBuilder, route?: PlannedRoute): string {
   return JSON.stringify({
     format: FORMAT,
     version: VERSION,
@@ -43,12 +63,10 @@ export function serializeBuilder(builder: SharedBuilder): string {
     places: builder.places.map(({ url, name, coordinates }) => ({ url, name, coordinates })),
     filter: builder.filter,
     map: { layer: builder.layer, opacity: builder.opacity },
-    reports: builder.reports.map(({ url, title, date, author, grades, geodataCount, color, shown, removed, places, links, tracks }) => ({
-      url, title, date, author, grades, geodataCount, color, shown, removed, places, links,
-      // Plain number lists keep the file several times smaller than the original GPX.
-      tracks: tracks.map(({ name, points }) => ({
-        name, points: points.map(({ lat, lng, ele }) => ele === undefined ? [round(lat), round(lng)] : [round(lat), round(lng), Math.round(ele * 10) / 10])
-      }))
+    route: { ...builder.route, parts: routeParts(route) },
+    reports: builder.reports.map(({ url, title, date, author, grades, geodataCount, color, shown, removed, places, links, tracks, text }) => ({
+      url, title, date, author, grades, geodataCount, color, shown, removed, places, links, text,
+      tracks: tracks.map(({ name, points }) => ({ name, points: compact(points) }))
     }))
   });
 }
@@ -77,20 +95,25 @@ function coordinates(lat: unknown, lng: unknown): Coordinates | undefined {
   return y === undefined || x === undefined || Math.abs(y) > 90 || Math.abs(x) > 180 ? undefined : { lat: y, lng: x };
 }
 
-function readPlaceUrl(value: unknown): string | undefined {
+function address(value: unknown): URL | undefined {
   try {
-    const url = new URL(string(value) ?? "");
-    return url.origin === "https://www.hikr.org" ? poiUrl(url.href) : undefined;
+    return new URL(string(value) ?? "");
   } catch {
     return undefined;
   }
 }
 
+function readPlaceUrl(value: unknown): string | undefined {
+  const url = address(value);
+  return url?.origin === "https://www.hikr.org" ? poiUrl(url.href) : undefined;
+}
+
 function readLink(value: unknown): GeodataLink[] {
   const { url, format, label } = object(value);
   const formats: GeodataLink["format"][] = ["gpx", "kml", "kmz"];
-  if (!/^https:\/\/(?:\w+\.)?hikr\.org\//.test(string(url) ?? "")) return [];
-  return [{ url: url as string, format: formats.find((entry) => entry === format) ?? "unknown", label: string(label) ?? "" }];
+  const target = address(url);
+  if (target?.protocol !== "https:" || !target.hostname.endsWith(".hikr.org")) return [];
+  return [{ url: target.href, format: formats.find((entry) => entry === format) ?? "unknown", label: string(label) ?? "" }];
 }
 
 function readTrack(value: unknown): Track[] {
@@ -127,7 +150,8 @@ function readReport(value: unknown, places: Set<string>): SharedReport[] {
     removed: report.removed === true,
     places: owners,
     links: array(report.links).flatMap(readLink),
-    tracks: array(report.tracks).flatMap(readTrack)
+    tracks: array(report.tracks).flatMap(readTrack),
+    text: string(report.text)
   }];
 }
 
@@ -142,6 +166,15 @@ function readFilter(value: unknown): GradeFilter {
     }
   }
   return filter;
+}
+
+function readRoute(value: unknown): RoutePlan {
+  const { stops, roundTrip, tolerance } = object(value);
+  return {
+    stops: array(stops).map(object).flatMap(({ lat, lng }) => coordinates(lat, lng) ?? []),
+    roundTrip: roundTrip === true,
+    tolerance: Math.min(MAX_TOLERANCE, Math.max(MIN_TOLERANCE, finite(tolerance) ?? EMPTY_PLAN.tolerance))
+  };
 }
 
 export function parseBuilderFile(text: string): SharedBuilder {
@@ -163,5 +196,8 @@ export function parseBuilderFile(text: string): SharedBuilder {
   const known = new Set(places.keys());
   const reports = new Map(array(file.reports).flatMap((entry) => readReport(entry, known)).map((report) => [report.url, report]));
   const { layer, opacity } = object(file.map);
-  return { places: [...places.values()], reports: [...reports.values()], filter: readFilter(file.filter), layer: string(layer), opacity: finite(opacity) ?? 100 };
+  return {
+    places: [...places.values()], reports: [...reports.values()], filter: readFilter(file.filter),
+    layer: string(layer), opacity: finite(opacity) ?? 100, route: readRoute(file.route)
+  };
 }

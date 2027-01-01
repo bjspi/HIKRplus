@@ -1,11 +1,20 @@
 # Changelog
 
+## v0.2.23 (2027-01-01)
+
+### New
+
+- **Build a route:** Combine sections of different GPS tracks into your own route. Click the paths you want; the route follows the tracks and shows its length, climb and the reports it comes from. Stops can be moved, removed or inserted, and a round trip looks for a different way back.
+- Tracks that run along the same path are merged into one. A slider sets how close together they must be.
+- Save the finished route as a GPX file. It links to the reports used.
+- The JSON export also contains the route, the full text of every report with a loaded track, and which reports describe each part of the route.
+
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.23)
+
 ## v0.2.22 (2027-01-01)
 
 - The route builder saves every change automatically and opens from any HIKR page with the panel.
 - On a new waypoint page it asks whether to add the waypoint, start over or just open the saved content.
-
-[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.22)
 
 ## v0.2.21 (2027-01-01)
 

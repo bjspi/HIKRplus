@@ -1,3 +1,4 @@
+import { collapseSpaces } from "./html";
 import type { Coordinates } from "./types";
 
 export interface TrackPoint extends Coordinates {
@@ -40,16 +41,16 @@ function kmlLine(source: Element, tuples: string[][]): Track {
 
 /** Read every line of a GPX or KML file. Single waypoints are ignored. */
 export function parseGeodata(text: string): Track[] {
-  const doc = new DOMParser().parseFromString(text.replace(/^\uFEFF/, "").trim(), "application/xml");
+  const doc = new DOMParser().parseFromString(text.trim(), "application/xml");
   // Each segment is its own line, so pauses in a recording are not bridged.
   const tracks = elements(doc, "trk").flatMap((trk) =>
     elements(trk, "trkseg").map((segment) => gpxLine(segment, "trkpt", childText(trk, "name"))));
   // Files with both usually repeat the recorded track as a simplified route.
   const routes = tracks.length ? [] : elements(doc, "rte").map((rte) => gpxLine(rte, "rtept", childText(rte, "name")));
   const lines = elements(doc, "LineString").map((line) =>
-    kmlLine(line, (childText(line, "coordinates") ?? "").split(/\s+/).map((tuple) => tuple.split(","))));
+    kmlLine(line, collapseSpaces(childText(line, "coordinates") ?? "").split(" ").map((tuple) => tuple.split(","))));
   const timed = elements(doc, "Track").map((track) =>
-    kmlLine(track, elements(track, "coord").map((coord) => (coord.textContent ?? "").trim().split(/\s+/))));
+    kmlLine(track, elements(track, "coord").map((coord) => collapseSpaces(coord.textContent ?? "").split(" "))));
   const result = [...tracks, ...routes, ...lines, ...timed].filter((track) => track.points.length > 1);
   if (!result.length && doc.getElementsByTagName("parsererror").length) throw new Error("Invalid GPX or KML file");
   return result;

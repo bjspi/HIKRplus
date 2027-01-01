@@ -1,4 +1,5 @@
 import type { Coordinates, GeodataLink, TourCacheRecord, TourWaypointEntry, WaypointCacheRecord } from "./types";
+import { collapseSpaces } from "./html";
 import { TOUR_CACHE_VERSION } from "./types";
 import { parseTourDifficulties } from "./difficulty";
 import { parseGalleryPhotoIds } from "./photo-annotations";
@@ -140,6 +141,20 @@ export function parseGeodataLinks(documentRef: Document, url: string): GeodataLi
   });
 }
 
+/** The author's description with its line breaks, without markup. */
+export function parseReportText(documentRef: Document): string {
+  const clone = documentRef.querySelector("#main_text")?.cloneNode(true) as HTMLElement | undefined;
+  if (!clone) return "";
+  clone.querySelectorAll("script, style").forEach((element) => element.remove());
+  // Line breaks in the source are plain spaces; only the elements below start a new line.
+  const walker = documentRef.createTreeWalker(clone, 4 /* NodeFilter.SHOW_TEXT */);
+  while (walker.nextNode()) walker.currentNode.nodeValue = walker.currentNode.nodeValue!.replaceAll("\n", " ");
+  clone.querySelectorAll("br, p, div, li, tr, h1, h2, h3, h4").forEach((element) => element.before("\n"));
+  const lines = clone.textContent!.split("\n").map(collapseSpaces);
+  // At most one empty line in a row.
+  return lines.filter((line, index) => line || lines[index - 1]).join("\n").trim();
+}
+
 export function parseTourDocument(documentRef: Document, url: string): TourCacheRecord {
   const title =
     documentRef.querySelector("h1.title")?.textContent?.trim() ??
@@ -182,6 +197,7 @@ export function parseTourDocument(documentRef: Document, url: string): TourCache
     galleryPhotoIds: parseGalleryPhotoIds(documentRef),
     photoCount: parsePhotoCount(documentRef),
     geodataCount: geodataLinks.length,
+    reportText: parseReportText(documentRef),
     cacheVersion: TOUR_CACHE_VERSION,
     parsedAt: Date.now(),
     missingFields: []

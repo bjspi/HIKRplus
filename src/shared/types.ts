@@ -155,6 +155,8 @@ export interface TourCacheRecord {
   publishedAt?: string;
   photoCount?: number;
   geodataCount?: number;
+  /** The author's description as plain text. Missing in records cached before v0.2.23. */
+  reportText?: string;
   cacheVersion: number;
   parsedAt: number;
   missingFields: string[];

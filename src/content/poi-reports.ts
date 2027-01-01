@@ -1,3 +1,4 @@
+import { collapseSpaces } from "../shared/html";
 import { DIFFICULTY_FIELDS, difficultyRank, parseListingDifficulties, type DifficultyField, type TourDifficulties } from "../shared/difficulty";
 import { collectHikrTourUrls, mainListingCards } from "../shared/url";
 import { nextPage } from "./features/pagination";
@@ -17,7 +18,7 @@ export interface PoiReport {
 export type GradeFilter = Partial<Record<DifficultyField, { min?: number; max?: number } | false>>;
 
 function text(element: Element | null | undefined): string | undefined {
-  return element?.textContent?.replace(/\s+/g, " ").trim() || undefined;
+  return collapseSpaces(element?.textContent ?? "") || undefined;
 }
 
 export function parsePoiReports(doc: Document, pageUrl: string): PoiReport[] {
