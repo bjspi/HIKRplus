@@ -5,6 +5,7 @@ import { isAutoRoutePageType, poiUrl } from "../../shared/url";
 import { readSnowReport, snowReportUrl } from "../../shared/snow-report";
 import { positionTourNavigation } from "../layout";
 import type { HikrFeature } from "../feature-types";
+import { builderButtonLabel } from "./route-builder";
 
 export const panelFeature: HikrFeature = {
   id: "siteStyles",
@@ -71,7 +72,7 @@ export const panelFeature: HikrFeature = {
           ${routesEnabled ? `<button class="hikr-ext-btn" data-hikr-action="routes"${autoRoutesActive ? " hidden" : ""}>${linksOnly ? "BRouter ↗" : t("panel_btn_routes")}</button>` : ""}
           ${isTour || !settings.features.startpointMap || (!hasTours && !page.waypointUrls.length) ? "" : `<button class="hikr-ext-btn" data-hikr-action="map">${t("panel_btn_map")}</button>`}
           ${settings.features.routeBuilder
-            ? `<button class="hikr-ext-btn" data-hikr-action="route-builder"${poiUrl(page.url) ? "" : " disabled"} title="${esc(t(poiUrl(page.url) ? "panel_btn_builder_hint" : "panel_btn_builder_disabled"))}">${esc(t("panel_btn_builder"))}</button>`
+            ? `<button class="hikr-ext-btn" data-hikr-action="route-builder"${poiUrl(page.url) ? "" : " disabled"} title="${esc(t(poiUrl(page.url) ? "panel_btn_builder_hint" : "panel_btn_builder_disabled"))}">${esc(builderButtonLabel())}</button>`
             : ""}
           ${isTour || !settings.features.excelExport || !hasTours ? "" : `<button class="hikr-ext-btn" data-hikr-action="excel">${t("panel_btn_excel")}</button>`}
           ${hasTours && page.pageType === "searchResults"

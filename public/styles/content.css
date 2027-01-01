@@ -1797,11 +1797,15 @@ html.hikr-ext-builder-open { overflow: hidden !important; }
   border-bottom: 1px solid var(--hikr-line);
 }
 .hikr-ext-builder > header strong { font-size: 15px; white-space: nowrap; }
-.hikr-ext-builder-place { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hikr-ext-builder-status { margin-right: auto; color: var(--hikr-muted); font-size: 12px; white-space: nowrap; }
+.hikr-ext-builder-opacity { display: flex; align-items: center; gap: 8px; color: var(--hikr-ink-soft); font-size: 12px; white-space: nowrap; cursor: pointer; }
+.hikr-ext-builder-map-settings { display: grid; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--hikr-line); }
+.hikr-ext-builder-opacity input { flex: 1; min-width: 0; margin: 0; accent-color: var(--hikr-accent); cursor: pointer; }
+.hikr-ext-builder-opacity output { min-width: 4.5ch; font-variant-numeric: tabular-nums; text-align: right; }
 .hikr-ext-builder-layers { display: flex; }
 .hikr-ext-builder-layers button {
-  padding: 6px 12px;
+  flex: 1 1 auto;
+  padding: 6px 8px;
   border: 1px solid var(--hikr-line-strong);
   background: var(--hikr-surface);
   color: var(--hikr-ink);
@@ -1813,6 +1817,8 @@ html.hikr-ext-builder-open { overflow: hidden !important; }
 .hikr-ext-builder-layers button:first-child { border-radius: 8px 0 0 8px; }
 .hikr-ext-builder-layers button:last-child { border-radius: 0 8px 8px 0; }
 .hikr-ext-builder-layers button[aria-pressed="true"] { background: var(--hikr-accent); border-color: var(--hikr-accent); color: #fff; }
+.hikr-ext-builder > header .hikr-ext-btn { padding: 0 12px; }
+.hikr-ext-builder > header .hikr-ext-btn:disabled { cursor: default; }
 .hikr-ext-builder-close {
   width: 34px;
   height: 34px;
@@ -1826,20 +1832,32 @@ html.hikr-ext-builder-open { overflow: hidden !important; }
 .hikr-ext-builder-close:hover { border-color: var(--hikr-accent); color: var(--hikr-accent-strong); }
 .hikr-ext-builder > aside { overflow-y: auto; overscroll-behavior: contain; border-right: 1px solid var(--hikr-line); }
 .hikr-ext-builder-filter:empty { display: none; }
-.hikr-ext-builder-filter { padding: 12px 16px; border-bottom: 1px solid var(--hikr-line); }
-.hikr-ext-builder-filter h3 { margin: 0 0 6px; color: var(--hikr-ink); font-size: 13px; font-weight: 650; }
+.hikr-ext-builder-filter, .hikr-ext-builder-places { padding: 12px 16px; border-bottom: 1px solid var(--hikr-line); }
+.hikr-ext-builder-places li { display: flex; align-items: center; gap: 8px; margin: 0; min-height: 26px; }
+.hikr-ext-builder-places li a { overflow: hidden; color: var(--hikr-ink); text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.hikr-ext-builder-places li a:hover { text-decoration: underline; }
+.hikr-ext-builder-places li button { margin-left: auto; }
+.hikr-ext-builder :is(.hikr-ext-builder-places li button, .hikr-ext-builder-trash) { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--hikr-muted); font-size: 12px; cursor: pointer; }
+.hikr-ext-builder :is(.hikr-ext-builder-places li button, .hikr-ext-builder-trash):hover { background: var(--hikr-accent-pale); color: var(--hikr-accent-strong); }
+.hikr-ext-builder-places > small { display: block; margin-top: 4px; line-height: 1.4; }
+.hikr-ext-builder-removed { padding: 10px 16px 0; color: var(--hikr-muted); font-size: 12px; }
+.hikr-ext-builder-removed button { padding: 0; border: 0; background: none; color: var(--hikr-accent-strong); font-size: 12px; text-decoration: underline; cursor: pointer; }
+.hikr-ext-builder-clear { display: flex; align-items: center; gap: 6px; margin: 8px 16px 20px; padding: 6px 0; border: 0; background: none; color: var(--hikr-accent-strong); font-size: 12.5px; cursor: pointer; }
+.hikr-ext-builder-clear:hover { text-decoration: underline; }
+.hikr-ext-builder :is(.hikr-ext-builder-filter, .hikr-ext-builder-places) h3 { margin: 0 0 6px; color: var(--hikr-ink); font-size: 13px; font-weight: 650; }
 .hikr-ext-builder-grade { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
 .hikr-ext-builder-grade label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .hikr-ext-builder-grade input, .hikr-ext-builder-list input { margin: 0; accent-color: var(--hikr-track, var(--hikr-accent)); cursor: pointer; }
 .hikr-ext-builder-grade select { padding: 3px 4px; border: 1px solid var(--hikr-line-strong); border-radius: 6px; background: var(--hikr-surface); color: var(--hikr-ink); font-size: 12px; }
 .hikr-ext-builder small { color: var(--hikr-muted); font-size: 11.5px; }
-.hikr-ext-builder-actions { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 10px 16px; background: var(--hikr-surface); border-bottom: 1px solid var(--hikr-line); }
-.hikr-ext-builder-actions .hikr-ext-btn { padding: 0 12px; }
+.hikr-ext-builder-actions { position: sticky; top: 0; z-index: 1; display: flex; gap: 8px; padding: 10px 16px; background: var(--hikr-surface); border-bottom: 1px solid var(--hikr-line); }
+.hikr-ext-builder-actions .hikr-ext-btn { flex: 1 1 auto; padding: 0 10px; white-space: nowrap; }
+.hikr-ext-builder-actions [data-builder="fit"] { flex: 0 0 34px; display: grid; place-items: center; padding: 0; }
 .hikr-ext-builder-actions .hikr-ext-btn:disabled { cursor: default; }
 .hikr-ext-builder ul { margin: 0; padding: 0; list-style: none; }
 .hikr-ext-builder-list li {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
   gap: 8px;
   align-items: start;
   margin: 0;
@@ -1852,21 +1870,22 @@ html.hikr-ext-builder-open { overflow: hidden !important; }
 .hikr-ext-builder-list li:not([data-state="ready"]) .hikr-ext-builder-swatch { opacity: .3; }
 .hikr-ext-builder-list li[data-state="loading"] .hikr-ext-builder-swatch { animation: hikr-ext-builder-pulse .8s ease-in-out infinite alternate; }
 @keyframes hikr-ext-builder-pulse { to { opacity: 1; } }
-.hikr-ext-builder-list button { display: block; padding: 0; border: 0; background: none; color: var(--hikr-ink); font-size: 13px; font-weight: 600; line-height: 1.35; text-align: left; cursor: pointer; }
-.hikr-ext-builder-list button:not(:disabled):hover { color: var(--hikr-accent-strong); }
+.hikr-ext-builder-list .hikr-ext-builder-trash { margin: -3px -6px 0 0; }
+.hikr-ext-builder-list [data-builder-row="zoom"] { display: block; padding: 0; border: 0; background: none; color: var(--hikr-ink); font-size: 13px; font-weight: 600; line-height: 1.35; text-align: left; cursor: pointer; }
+.hikr-ext-builder-list [data-builder-row="zoom"]:not(:disabled):hover { color: var(--hikr-accent-strong); }
 .hikr-ext-builder-list button:disabled { cursor: default; }
 .hikr-ext-builder-list small { display: block; margin-top: 2px; }
 .hikr-ext-builder .hikr-ext-builder-note { color: var(--hikr-accent-strong); }
 .hikr-ext-builder-rest { padding: 10px 16px; }
 .hikr-ext-builder-rest summary { color: var(--hikr-muted); font-size: 12px; cursor: pointer; }
 .hikr-ext-builder-rest li { margin: 0; padding: 5px 0; line-height: 1.35; }
-.hikr-ext-builder-map { position: relative; isolation: isolate; background: #e9e6e2; }
+.hikr-ext-builder-map { position: relative; isolation: isolate; background: #fff; }
 .hikr-ext-builder-confirm { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; background: rgba(20, 16, 14, .5); }
-.hikr-ext-builder-confirm > div { max-width: 380px; padding: 20px; border-radius: 12px; background: var(--hikr-surface); text-align: right; box-shadow: 0 20px 50px rgba(42, 36, 34, .3); }
+.hikr-ext-builder-confirm > div { max-width: 480px; padding: 20px; border-radius: 12px; background: var(--hikr-surface); text-align: right; box-shadow: 0 20px 50px rgba(42, 36, 34, .3); }
 .hikr-ext-builder-confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.45; text-align: left; }
 .hikr-ext-builder-confirm .hikr-ext-btn { padding: 0 14px; margin-left: 6px; }
-.hikr-ext-btn.hikr-ext-builder-danger { background: var(--hikr-accent); border-color: var(--hikr-accent); color: #fff; }
-.hikr-ext-btn.hikr-ext-builder-danger:hover { background: var(--hikr-accent-strong); color: #fff; }
+.hikr-ext-btn.hikr-ext-builder-primary { background: var(--hikr-accent); border-color: var(--hikr-accent); color: #fff; }
+.hikr-ext-btn.hikr-ext-builder-primary:hover { background: var(--hikr-accent-strong); color: #fff; }
 /* Parts of Leaflet's own stylesheet that the other maps do without. */
 .hikr-ext-builder .leaflet-tile { max-width: none; width: 256px; height: 256px; margin: 0; padding: 0; border: 0; }
 .hikr-ext-builder .leaflet-zoom-animated { transform-origin: 0 0; }

@@ -1,6 +1,5 @@
 import L from "leaflet";
 import { devWarn } from "../../shared/dev-log";
-import { DIFFICULTY_FIELDS, DIFFICULTY_LABELS, difficultyRank, type DifficultyField } from "../../shared/difficulty";
 import { parseGeodata, trackLengthKm, type Track } from "../../shared/geodata";
 import { escapeHtml as esc } from "../../shared/html";
 import { t } from "../../shared/i18n";
@@ -10,6 +9,9 @@ import { poiUrl } from "../../shared/url";
 import type { FeatureContext, HikrFeature } from "../feature-types";
 import { isOnSwissMap, mapyLayer, osmLayer, swisstopoLayer } from "../map-layers";
 import { loadPoiReports, matchesGrades, type GradeFilter, type PoiReport } from "../poi-reports";
+import { BuilderFileError, parseBuilderFile, serializeBuilder, type SharedBuilder } from "../route-builder-file";
+import { filterHtml, gradeText, placesHtml, readFilter, reportLink, rowHtml, shellHtml } from "../route-builder-view";
+import { clearCollection, readCollection, saveCollection, type BuilderPlace } from "../route-collection";
 import { ENRICH_CONCURRENCY, loadTour } from "../tour-data";
 import { loadWaypoint } from "../waypoints";
 
@@ -17,6 +19,8 @@ import { loadWaypoint } from "../waypoints";
 // first and starts loading explicitly.
 const AUTO_LOAD_LIMIT = 10;
 const LAYER_KEY = "hikr.ext.routeBuilder.layer";
+const OPACITY_KEY = "hikr.ext.routeBuilder.mapOpacity";
+const MIN_OPACITY = 10;
 // Saturated hues that stand out from the greens, browns and greys of hiking maps.
 const COLORS = ["#e6003c", "#0057ff", "#b100e8", "#ff6a00", "#008f8f", "#d6009a", "#5b2be0", "#8f1d00", "#0091e6", "#1f7a00", "#8a5a00", "#111111"];
 
@@ -27,95 +31,49 @@ interface BuilderReport extends PoiReport {
   color: string;
   state: LoadState;
   shown: boolean;
+  removed: boolean;
+  /** Places whose lists contain this report. */
+  places: Set<ActivePlace>;
   links: GeodataLink[];
   tracks: Track[];
   lengthKm: number;
+  row: HTMLLIElement;
   layer?: L.FeatureGroup;
+}
+
+interface ActivePlace extends BuilderPlace {
+  coordinates?: Coordinates;
+  failed: boolean;
+  withoutTrack: PoiReport[];
+  marker?: L.Marker;
 }
 
 let activeBuilder: HTMLElement | undefined;
 
-function gradeText(report: PoiReport): string {
-  return DIFFICULTY_FIELDS.flatMap((field) => report.grades[field] ? [`${DIFFICULTY_LABELS[field]} ${report.grades[field]}`] : []).join(" · ");
+function clampOpacity(value: number): number {
+  return Math.min(100, Math.max(MIN_OPACITY, value));
 }
 
-function shellHtml(layers: [LayerId, string][]): string {
-  return `
-    <header>
-      <strong>${esc(t("builder_title"))}</strong>
-      <span class="hikr-ext-builder-place"></span>
-      <span class="hikr-ext-builder-status" role="status"></span>
-      <div class="hikr-ext-builder-layers" role="group" aria-label="${esc(t("builder_layers"))}">
-        ${layers.map(([id, label]) => `<button type="button" data-builder-layer="${id}" aria-pressed="false">${label}</button>`).join("")}
-      </div>
-      <button type="button" class="hikr-ext-builder-close" data-builder="close" aria-label="${esc(t("builder_close"))}" title="${esc(t("builder_close"))}">✕</button>
-    </header>
-    <aside>
-      <div class="hikr-ext-builder-filter"></div>
-      <div class="hikr-ext-builder-actions">
-        <button type="button" class="hikr-ext-btn" data-builder="load" disabled></button>
-        <button type="button" class="hikr-ext-btn" data-builder="fit" disabled>${esc(t("builder_fit"))}</button>
-      </div>
-      <ul class="hikr-ext-builder-list"></ul>
-      <details class="hikr-ext-builder-rest" hidden><summary></summary><ul></ul></details>
-    </aside>
-    <div class="hikr-ext-builder-map"></div>
-    <div class="hikr-ext-builder-confirm" hidden>
-      <div role="alertdialog" aria-modal="true" aria-labelledby="hikr-ext-builder-question">
-        <p id="hikr-ext-builder-question">${esc(t("builder_close_question"))}</p>
-        <button type="button" class="hikr-ext-btn" data-builder="stay">${esc(t("builder_close_cancel"))}</button>
-        <button type="button" class="hikr-ext-btn hikr-ext-builder-danger" data-builder="leave">${esc(t("builder_close_confirm"))}</button>
-      </div>
-    </div>`;
+function savedOpacity(): number {
+  return clampOpacity(Number(localStorage.getItem(OPACITY_KEY)) || 100);
 }
 
-function filterHtml(reports: PoiReport[]): string {
-  const rows = DIFFICULTY_FIELDS.flatMap((field) => {
-    const graded = reports.filter((report) => Number.isFinite(difficultyRank(field, report.grades[field])));
-    if (!graded.length) return [];
-    const steps = [...new Map(graded.map((report) => [difficultyRank(field, report.grades[field]), report.grades[field]!]))]
-      .sort(([a], [b]) => a - b);
-    const select = (bound: "min" | "max") => `<select data-builder-field="${field}" data-builder-bound="${bound}" aria-label="${DIFFICULTY_LABELS[field]}: ${esc(t(bound === "min" ? "builder_from" : "builder_to"))}">
-      ${steps.map(([rank, grade], index) => `<option value="${rank}"${index === (bound === "min" ? 0 : steps.length - 1) ? " selected" : ""}>${esc(grade)}</option>`).join("")}
-    </select>`;
-    return [`<div class="hikr-ext-builder-grade">
-      <label><input type="checkbox" data-builder-field="${field}" checked /> ${DIFFICULTY_LABELS[field]} <small>(${graded.length})</small></label>
-      ${steps.length > 1 ? `<span>${select("min")} – ${select("max")}</span>` : `<span>${esc(steps[0][1])}</span>`}
-    </div>`];
-  });
-  return rows.length ? `<h3>${esc(t("builder_filter"))}</h3>${rows.join("")}` : "";
+function downloadJson(json: string, filename: string): void {
+  const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-function readFilter(container: HTMLElement): GradeFilter {
-  const filter: GradeFilter = {};
-  for (const box of container.querySelectorAll<HTMLInputElement>("input[data-builder-field]")) {
-    const field = box.dataset.builderField as DifficultyField;
-    const bound = (name: string) => container.querySelector<HTMLSelectElement>(`select[data-builder-field="${field}"][data-builder-bound="${name}"]`);
-    const [min, max] = [bound("min"), bound("max")];
-    for (const select of [min, max]) if (select) select.disabled = !box.checked;
-    if (!box.checked) filter[field] = false;
-    else if (min && max) filter[field] = { min: Number(min.value), max: Number(max.value) };
-  }
-  return filter;
-}
-
-function rowHtml(report: BuilderReport): string {
-  const info = [gradeText(report), report.date, report.lengthKm ? `${report.lengthKm.toFixed(1)} km` : ""].filter(Boolean).join(" · ");
-  const note = report.state === "error" ? t("builder_track_error") : report.state === "empty" ? t("builder_track_empty") : "";
-  return `
-    <input type="checkbox" ${report.shown ? "checked" : ""} ${report.state === "ready" ? "" : "disabled"} aria-label="${esc(t("builder_show_track", { title: report.title }))}" />
-    <span class="hikr-ext-builder-swatch"></span>
-    <div>
-      <button type="button" data-builder-zoom ${report.state === "ready" ? "" : "disabled"} title="${esc(t("builder_zoom"))}">${esc(report.title)}</button>
-      <small>${esc(info)}</small>
-      ${note ? `<small class="hikr-ext-builder-note">${esc(note)}</small>` : ""}
-    </div>
-    <a href="${esc(report.url)}" target="_blank" rel="noopener noreferrer" title="${esc(t("builder_open_report"))}" aria-label="${esc(t("builder_open_report"))}">↗</a>`;
+function remember(key: string, value: string): void {
+  try { localStorage.setItem(key, value); } catch { /* storage may be full or blocked */ }
 }
 
 function popupHtml(report: BuilderReport): string {
   return `<div class="hikr-ext-map-popup">
-    <strong><a href="${esc(report.url)}" target="_blank" rel="noopener noreferrer">${esc(report.title)}</a></strong>
+    <strong>${reportLink(report)}</strong>
     <div>${esc(gradeText(report))}</div>
     <div>${esc([report.date, report.author, `${report.lengthKm.toFixed(1)} km`].filter(Boolean).join(" · "))}</div>
     <div>${report.links.map((link) => `<a href="${esc(link.url)}" target="_blank" rel="noopener noreferrer">⤓ ${esc(link.format.toUpperCase())}</a>`).join(" · ")}</div>
@@ -143,8 +101,23 @@ async function loadTracks(report: BuilderReport): Promise<void> {
   report.state = tracks.length ? "ready" : failed ? "error" : "empty";
 }
 
-function openBuilder(context: FeatureContext, place: string): void {
+function toPlace({ url, name }: BuilderPlace): ActivePlace {
+  return { url, name, failed: false, withoutTrack: [] };
+}
+
+function placeName(url: string): string {
+  return decodeURIComponent(url.split("/dir/")[1]).replace(/_\d+$/, "").replace(/_/g, " ");
+}
+
+/** The panel button shows how many places are waiting in the collection. */
+export function builderButtonLabel(): string {
+  const count = readCollection().places.length;
+  return t("panel_btn_builder") + (count ? ` (${count})` : "");
+}
+
+function openBuilder(context: FeatureContext, currentUrl: string): void {
   if (activeBuilder) return;
+  const saved = readCollection();
   const mapyKey = context.settings.provider.apiKeys.mapy;
   const layers: [LayerId, string][] = [["swisstopo", "swisstopo"], ...(mapyKey ? [["mapy", "Mapy Outdoor"] as [LayerId, string]] : []), ["osm", "OpenStreetMap"]];
   const overlay = document.createElement("section");
@@ -152,7 +125,7 @@ function openBuilder(context: FeatureContext, place: string): void {
   overlay.setAttribute("role", "dialog");
   overlay.setAttribute("aria-modal", "true");
   overlay.setAttribute("aria-label", t("builder_title"));
-  overlay.innerHTML = shellHtml(layers);
+  overlay.innerHTML = shellHtml(layers, savedOpacity(), MIN_OPACITY);
   context.root.append(overlay);
   activeBuilder = overlay;
   document.documentElement.classList.add("hikr-ext-builder-open");
@@ -160,10 +133,9 @@ function openBuilder(context: FeatureContext, place: string): void {
   const $ = <T extends HTMLElement>(selector: string) => overlay.querySelector<T>(selector)!;
   const list = $(".hikr-ext-builder-list");
   const filterBox = $(".hikr-ext-builder-filter");
-  const loadButton = $<HTMLButtonElement>('[data-builder="load"]');
-  const fitButton = $<HTMLButtonElement>('[data-builder="fit"]');
+  const placeBox = $(".hikr-ext-builder-places");
+  const action = (name: string) => $<HTMLButtonElement>(`[data-builder="${name}"]`);
   const confirm = $(".hikr-ext-builder-confirm");
-  const closeButton = $<HTMLButtonElement>('[data-builder="close"]');
   const isClosed = () => activeBuilder !== overlay;
   const setStatus = (message: string) => { $(".hikr-ext-builder-status").textContent = message; };
 
@@ -171,13 +143,15 @@ function openBuilder(context: FeatureContext, place: string): void {
   const covered = [...document.body.children, ...context.root.children]
     .filter((element) => element !== context.root && element !== overlay && !element.hasAttribute("inert"));
   for (const element of covered) element.setAttribute("inert", "");
-  closeButton.focus();
+  action("close").focus();
 
   const map = L.map($(".hikr-ext-builder-map"), { renderer: L.canvas({ tolerance: 8 }) }).setView([46.9, 8.3], 9);
   new ResizeObserver(() => { if (!isClosed()) map.invalidateSize(); }).observe(map.getContainer());
 
   let baseLayer: L.TileLayer | undefined;
+  let layerId: LayerId | undefined;
   function showLayer(id: LayerId): void {
+    layerId = id;
     baseLayer?.remove();
     baseLayer = (id === "mapy" && mapyKey ? mapyLayer(mapyKey) : id === "swisstopo" ? swisstopoLayer() : osmLayer()).addTo(map);
     for (const button of overlay.querySelectorAll<HTMLElement>("[data-builder-layer]")) {
@@ -185,16 +159,39 @@ function openBuilder(context: FeatureContext, place: string): void {
     }
   }
 
-  let reports: BuilderReport[] = [];
-  let filter: GradeFilter = {};
+  // swisstopo is blank abroad, so a preference only counts where it has data.
+  function showPreferredLayer(preferred: string | null | undefined, position: Coordinates | undefined): void {
+    const onSwissMap = Boolean(position && isOnSwissMap(position));
+    const chosen = layers.find(([id]) => id === preferred)?.[0];
+    showLayer(chosen && (chosen !== "swisstopo" || onSwissMap) ? chosen : onSwissMap ? "swisstopo" : mapyKey ? "mapy" : "osm");
+  }
+
+  // Fading the whole tile pane keeps tracks and markers at full strength and
+  // survives switching the base map.
+  const opacity = $<HTMLInputElement>(".hikr-ext-builder-opacity input");
+  function applyOpacity(): void {
+    map.getPane("tilePane")!.style.opacity = String(Number(opacity.value) / 100);
+    $(".hikr-ext-builder-opacity output").textContent = `${opacity.value} %`;
+  }
+  applyOpacity();
+  opacity.addEventListener("input", () => {
+    applyOpacity();
+    remember(OPACITY_KEY, opacity.value);
+  });
+
+  let places: ActivePlace[] = [];
+  let filter: GradeFilter = saved.filter;
   let loading = false;
-  const rows = new Map<BuilderReport, HTMLLIElement>();
-  const matching = () => reports.filter((report) => matchesGrades(report, filter));
-  const pending = () => matching().filter((report) => report.state === "idle" || report.state === "error");
-  const isVisible = (report: BuilderReport) => report.shown && report.state === "ready" && matchesGrades(report, filter);
+  // Lists are still being read, so the set of reports is incomplete.
+  let searching = true;
+  const reports = new Map<string, BuilderReport>();
+  const all = () => [...reports.values()];
+  const isListed = (report: BuilderReport) => !report.removed && matchesGrades(report, filter);
+  const isVisible = (report: BuilderReport) => report.shown && report.state === "ready" && isListed(report);
+  const pending = () => all().filter((report) => isListed(report) && (report.state === "idle" || report.state === "error"));
 
   function highlight(report: BuilderReport, active: boolean): void {
-    rows.get(report)?.classList.toggle("is-active", active);
+    report.row.classList.toggle("is-active", active);
     report.layer?.eachLayer((line) => {
       const casing = (line.options as L.PolylineOptions).interactive === false;
       (line as L.Polyline).setStyle({ weight: (casing ? 6 : 3) + (active ? 3 : 0) });
@@ -213,39 +210,65 @@ function openBuilder(context: FeatureContext, place: string): void {
       .bindTooltip(esc(report.title), { sticky: true })
       .on("mouseover", () => highlight(report, true))
       .on("mouseout", () => highlight(report, false))
-      .on("click", () => rows.get(report)?.scrollIntoView({ block: "nearest" }));
+      .on("click", () => report.row.scrollIntoView({ block: "nearest" }));
   }
 
   function fitAll(): void {
     const bounds = L.latLngBounds([]);
-    for (const report of reports) if (isVisible(report)) bounds.extend(report.layer!.getBounds());
+    for (const report of all()) if (isVisible(report)) bounds.extend(report.layer!.getBounds());
     if (bounds.isValid()) map.fitBounds(bounds, { padding: [24, 24] });
   }
 
   function renderRow(report: BuilderReport): void {
-    const row = rows.get(report)!;
-    row.dataset.state = report.state;
-    row.innerHTML = rowHtml(report);
+    const { state, shown, lengthKm } = report;
+    const note = state === "error" ? t("builder_track_error") : state === "empty" ? t("builder_track_empty") : "";
+    report.row.dataset.state = state;
+    report.row.innerHTML = rowHtml(report, { ready: state === "ready", shown, lengthKm, note });
   }
 
   function refresh(): void {
-    for (const report of reports) {
-      rows.get(report)!.hidden = !matchesGrades(report, filter);
+    for (const report of all()) {
+      report.row.hidden = !isListed(report);
       if (isVisible(report)) report.layer?.addTo(map);
       else report.layer?.remove();
     }
     const count = pending().length;
-    loadButton.textContent = loading ? t("builder_loading") : count || !reports.length ? t("builder_load", { count }) : t("builder_loaded");
-    loadButton.disabled = loading || !count;
-    loadButton.classList.toggle("hikr-ext-btn-loading", loading);
-    fitButton.disabled = !reports.some(isVisible);
-    if (!loading && reports.length) {
-      setStatus(t("builder_result", { shown: reports.filter(isVisible).length, total: reports.length }));
+    const load = action("load");
+    load.textContent = loading ? t("builder_loading") : t("builder_load", { count });
+    load.hidden = !loading && !count;
+    load.disabled = loading;
+    load.classList.toggle("hikr-ext-btn-loading", loading);
+    for (const name of ["import", "export"]) action(name).disabled = searching || loading;
+    const anyVisible = all().some(isVisible);
+    action("fit").disabled = !anyVisible;
+    action("toggle").disabled = !all().some((report) => report.state === "ready" && isListed(report));
+    action("toggle").textContent = t(anyVisible ? "builder_hide_all" : "builder_show_all");
+    const removed = all().filter((report) => report.removed).length;
+    const removedBox = $(".hikr-ext-builder-removed");
+    removedBox.hidden = !removed;
+    removedBox.querySelector("span")!.textContent = t("builder_removed", { count: removed });
+    if (!loading) {
+      setStatus(reports.size ? t("builder_result", { shown: all().filter(isVisible).length, total: reports.size - removed }) : t("builder_no_tracks"));
     }
   }
 
-  async function loadPending(): Promise<void> {
-    const queue = pending();
+  function renderPlaces(): void {
+    placeBox.innerHTML = placesHtml(places);
+  }
+
+  /** Everything that depends on which reports exist, not on their state. */
+  function renderReports(): void {
+    renderPlaces();
+    filterBox.innerHTML = filterHtml(all().filter((report) => !report.removed), filter);
+    const rest = [...new Map(places.flatMap((place) => place.withoutTrack).map((report) => [report.url, report])).values()];
+    const details = $(".hikr-ext-builder-rest");
+    details.hidden = !rest.length;
+    details.querySelector("summary")!.textContent = t("builder_without_track", { count: rest.length });
+    details.querySelector("ul")!.innerHTML = rest.map((report) => `<li>${reportLink(report)} <small>${esc(gradeText(report))}</small></li>`).join("");
+    refresh();
+  }
+
+  async function load(queue: BuilderReport[]): Promise<void> {
     if (loading || !queue.length) return;
     loading = true;
     refresh();
@@ -273,39 +296,78 @@ function openBuilder(context: FeatureContext, place: string): void {
     fitAll();
   }
 
-  function showReports(all: PoiReport[]): void {
-    reports = all.filter((report) => report.geodataCount > 0).map((report, index) => ({
-      ...report, color: COLORS[index % COLORS.length], state: "idle", shown: true, links: [], tracks: [], lengthKm: 0
-    }));
-    for (const report of reports) {
-      const row = document.createElement("li");
-      row.style.setProperty("--hikr-track", report.color);
-      row.addEventListener("mouseenter", () => highlight(report, true));
-      row.addEventListener("mouseleave", () => highlight(report, false));
-      row.addEventListener("change", (event) => {
-        report.shown = (event.target as HTMLInputElement).checked;
-        refresh();
-      });
-      row.addEventListener("click", (event) => {
-        if (!(event.target as HTMLElement).closest("[data-builder-zoom]") || !report.layer) return;
-        report.shown = true;
+  function addReport(report: PoiReport, place: ActivePlace): BuilderReport {
+    const known = reports.get(report.url);
+    if (known) {
+      known.places.add(place);
+      return known;
+    }
+    const entry: BuilderReport = {
+      ...report, color: COLORS[reports.size % COLORS.length], state: "idle",
+      shown: !saved.hidden.includes(report.url), removed: saved.removed.includes(report.url),
+      places: new Set([place]), links: [], tracks: [], lengthKm: 0, row: document.createElement("li")
+    };
+    const { row } = entry;
+    row.style.setProperty("--hikr-track", entry.color);
+    row.addEventListener("mouseenter", () => highlight(entry, true));
+    row.addEventListener("mouseleave", () => highlight(entry, false));
+    row.addEventListener("change", (event) => {
+      entry.shown = (event.target as HTMLInputElement).checked;
+      refresh();
+    });
+    row.addEventListener("click", (event) => {
+      const name = (event.target as HTMLElement).closest<HTMLElement>("[data-builder-row]")?.dataset.builderRow;
+      if (name === "remove") {
+        entry.removed = true;
+        renderReports();
+      }
+      if (name === "zoom" && entry.layer) {
+        entry.shown = true;
         row.querySelector<HTMLInputElement>("input")!.checked = true;
         refresh();
-        map.fitBounds(report.layer.getBounds(), { padding: [24, 24] });
-      });
-      rows.set(report, row);
-      list.append(row);
+        map.fitBounds(entry.layer.getBounds(), { padding: [24, 24] });
+      }
+    });
+    reports.set(report.url, entry);
+    list.append(row);
+    renderRow(entry);
+    return entry;
+  }
+
+  function dropPlace(place: ActivePlace): void {
+    places = places.filter((entry) => entry !== place);
+    place.marker?.remove();
+    for (const report of all()) {
+      if (!report.places.delete(place) || report.places.size) continue;
+      report.layer?.remove();
+      report.row.remove();
+      reports.delete(report.url);
+    }
+  }
+
+  function removePlace(url: string): void {
+    const place = places.find((entry) => entry.url === url);
+    if (!place) return;
+    dropPlace(place);
+    renderReports();
+  }
+
+  function setAllShown(shown: boolean): void {
+    for (const report of all()) {
+      if (!isListed(report)) continue;
+      report.shown = shown;
       renderRow(report);
     }
-    filterBox.innerHTML = filterHtml(reports);
-
-    const rest = all.filter((report) => !report.geodataCount);
-    const details = $(".hikr-ext-builder-rest");
-    details.hidden = !rest.length;
-    details.querySelector("summary")!.textContent = t("builder_without_track", { count: rest.length });
-    details.querySelector("ul")!.innerHTML = rest.map((report) =>
-      `<li><a href="${esc(report.url)}" target="_blank" rel="noopener noreferrer">${esc(report.title)}</a> <small>${esc(gradeText(report))}</small></li>`).join("");
     refresh();
+  }
+
+  function restoreRemoved(): void {
+    const restored = all().filter((report) => report.removed);
+    for (const report of restored) report.removed = false;
+    renderReports();
+    // Tracks deleted in an earlier session have not been loaded in this one.
+    const open = pending().filter((report) => restored.includes(report));
+    if (open.length <= AUTO_LOAD_LIMIT) void load(open);
   }
 
   function close(): void {
@@ -314,71 +376,211 @@ function openBuilder(context: FeatureContext, place: string): void {
     overlay.remove();
     for (const element of covered) element.removeAttribute("inert");
     document.documentElement.classList.remove("hikr-ext-builder-open");
-    context.root.querySelector<HTMLElement>('[data-hikr-action="route-builder"]')?.focus();
+    const button = context.root.querySelector<HTMLElement>('[data-hikr-action="route-builder"]');
+    if (!button) return;
+    button.textContent = builderButtonLabel();
+    button.focus();
   }
 
-  function askToClose(ask: boolean): void {
-    confirm.hidden = !ask;
-    (ask ? $('[data-builder="stay"]') : closeButton).focus();
+  function exportView(): void {
+    const shared: SharedBuilder = {
+      places, filter, layer: layerId, opacity: Number(opacity.value),
+      reports: [
+        ...all().map((report) => ({ ...report, places: [...report.places].map((place) => place.url) })),
+        ...places.flatMap((place) => place.withoutTrack.map((report) => ({
+          ...report, color: "", shown: true, removed: false, places: [place.url], links: [], tracks: []
+        })))
+      ]
+    };
+    const name = places.map((place) => place.name).join("_").replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 60);
+    downloadJson(serializeBuilder(shared), `hikr-routen_${name}_${new Date().toISOString().slice(0, 10)}.json`);
   }
 
+  let imported: SharedBuilder | undefined;
+  async function readImport(file: File): Promise<void> {
+    try {
+      imported = parseBuilderFile(await file.text());
+      if (!isClosed()) ask("import");
+    } catch (error) {
+      if (!isClosed()) setStatus(t(error instanceof BuilderFileError && error.reason === "newer" ? "builder_import_newer" : "builder_import_invalid"));
+    }
+  }
+
+  function applyImport(): void {
+    if (!imported) return;
+    const shared = imported;
+    imported = undefined;
+    stay();
+    for (const place of [...places]) dropPlace(place);
+    filter = shared.filter;
+    for (const { coordinates, ...entry } of shared.places) {
+      const place = toPlace(entry);
+      places.push(place);
+      if (coordinates) addMarker(place, coordinates);
+    }
+    for (const report of shared.reports) {
+      for (const place of places.filter((entry) => report.places.includes(entry.url))) {
+        if (!report.geodataCount) {
+          place.withoutTrack.push(report);
+          continue;
+        }
+        const entry = addReport(report, place);
+        const { color, shown, removed, links, tracks } = report;
+        Object.assign(entry, { color, shown, removed, links, tracks });
+        entry.row.style.setProperty("--hikr-track", color);
+      }
+      const entry = reports.get(report.url);
+      if (!entry || !report.tracks.length) continue;
+      entry.state = "ready";
+      entry.lengthKm = entry.tracks.reduce((sum, track) => sum + trackLengthKm(track), 0);
+      entry.layer = createLayer(entry);
+    }
+    for (const report of all()) renderRow(report);
+    opacity.value = String(clampOpacity(shared.opacity));
+    applyOpacity();
+    const position = places.find((place) => place.coordinates)?.coordinates;
+    showPreferredLayer(shared.layer, position);
+    renderReports();
+    if (position) map.setView(position, 13, { animate: false });
+    fitAll();
+  }
+
+  let asker: HTMLElement | undefined;
+  function ask(from: "close" | "clear" | "import"): void {
+    asker = action(from);
+    $("#hikr-ext-builder-question").textContent = from === "import"
+      ? t("builder_import_question", { places: imported!.places.map((place) => place.name).join(", "), count: imported!.reports.filter((report) => report.tracks.length).length })
+      : t(from === "close" ? "builder_close_question" : "builder_clear_question");
+    action("remember").hidden = from !== "close";
+    action("discard").hidden = from === "import";
+    action("apply-import").hidden = from !== "import";
+    action("discard").classList.toggle("hikr-ext-builder-primary", from === "clear");
+    confirm.hidden = false;
+    action("stay").focus();
+  }
+
+  function stay(): void {
+    confirm.hidden = true;
+    asker?.focus();
+  }
+
+  function rememberAndClose(): void {
+    const urls = (matches: (report: BuilderReport) => boolean) => all().filter(matches).map((report) => report.url);
+    const stored = saveCollection({
+      places: places.map(({ url, name }) => ({ url, name })),
+      filter,
+      removed: urls((report) => report.removed),
+      hidden: urls((report) => !report.shown),
+      loaded: urls((report) => report.state === "ready" || report.state === "loading")
+    });
+    if (stored) return close();
+    stay();
+    setStatus(t("builder_remember_failed"));
+  }
+
+  const actions: Record<string, () => void> = {
+    load: () => void load(pending()),
+    fit: fitAll,
+    toggle: () => setAllShown(!all().some(isVisible)),
+    restore: restoreRemoved,
+    close: () => ask("close"),
+    clear: () => ask("clear"),
+    stay,
+    export: exportView,
+    import: () => $("input[type=file]").click(),
+    "apply-import": applyImport,
+    remember: rememberAndClose,
+    discard() {
+      clearCollection();
+      close();
+    }
+  };
   overlay.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !confirm.hidden) askToClose(false);
+    if (event.key === "Escape" && !confirm.hidden) stay();
   });
   overlay.addEventListener("click", (event) => {
-    const button = (event.target as HTMLElement).closest<HTMLElement>("[data-builder], [data-builder-layer]");
+    const button = (event.target as HTMLElement).closest<HTMLElement>("[data-builder], [data-builder-layer], [data-builder-place]");
     if (!button) return;
-    const layer = button.dataset.builderLayer as LayerId | undefined;
-    if (layer) {
-      showLayer(layer);
-      try { localStorage.setItem(LAYER_KEY, layer); } catch { /* storage may be blocked */ }
+    const { builder, builderLayer, builderPlace } = button.dataset;
+    if (builder) actions[builder]();
+    if (builderPlace) removePlace(builderPlace);
+    if (builderLayer) {
+      showLayer(builderLayer as LayerId);
+      remember(LAYER_KEY, builderLayer);
     }
-    const action = button.dataset.builder;
-    if (action === "load") void loadPending();
-    if (action === "fit") fitAll();
-    if (action === "close") askToClose(true);
-    if (action === "stay") askToClose(false);
-    if (action === "leave") close();
   });
   filterBox.addEventListener("change", () => {
     filter = readFilter(filterBox);
     refresh();
   });
 
-  async function showPlace(): Promise<void> {
-    const waypoint = await loadWaypoint(place);
-    if (isClosed()) return;
-    const coordinates: Coordinates | undefined = waypoint?.coordinates;
-    const onSwissMap = Boolean(coordinates && isOnSwissMap(coordinates));
-    const saved = layers.find(([id]) => id === localStorage.getItem(LAYER_KEY))?.[0];
-    // swisstopo is blank abroad, so a saved choice only counts where it has data.
-    showLayer(saved && (saved !== "swisstopo" || onSwissMap) ? saved : onSwissMap ? "swisstopo" : mapyKey ? "mapy" : "osm");
-    $(".hikr-ext-builder-place").textContent = waypoint?.name?.replace(/\s+/g, " ") ?? "";
-    if (!coordinates) return;
-    if (!reports.some(isVisible)) map.setView(coordinates, 13);
-    L.marker(coordinates, {
+  $("input[type=file]").addEventListener("change", (event) => {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    // Without the reset, choosing the same file again would do nothing.
+    input.value = "";
+    if (file) void readImport(file);
+  });
+
+  function addMarker(place: ActivePlace, coordinates: Coordinates): void {
+    place.coordinates = coordinates;
+    place.marker = L.marker(coordinates, {
       icon: L.divIcon({ className: "hikr-ext-map-pin-icon", html: '<span class="hikr-ext-map-pin" aria-hidden="true"></span>', iconSize: [18, 18], iconAnchor: [9, 18] }),
-      title: waypoint?.name, interactive: false
+      title: place.name, interactive: false
     }).addTo(map);
   }
 
-  async function start(): Promise<void> {
-    setStatus(t("builder_searching", { count: 0 }));
-    try {
-      const all = await loadPoiReports(place, (found) => {
-        if (!isClosed()) setStatus(t("builder_searching", { count: found.length }));
-      }, isClosed);
-      if (isClosed()) return;
-      showReports(all);
-      if (!reports.length) setStatus(t("builder_no_tracks"));
-      else if (reports.length <= AUTO_LOAD_LIMIT) await loadPending();
-    } catch (error) {
-      console.warn("HIKR route builder failed", error);
-      if (!isClosed()) setStatus(t("builder_failed"));
+  async function locatePlace(place: ActivePlace): Promise<void> {
+    const waypoint = await loadWaypoint(place.url);
+    if (isClosed()) return;
+    if (waypoint?.name) place.name = waypoint.name.replace(/\s+/g, " ");
+    renderPlaces();
+    const coordinates = waypoint?.coordinates;
+    if (place.url === currentUrl && !baseLayer) {
+      showPreferredLayer(localStorage.getItem(LAYER_KEY), coordinates);
+      // Leaflet ignores a zoom while another one is animating, and cached tracks can
+      // be ready to fit right away.
+      if (coordinates && !all().some(isVisible)) map.setView(coordinates, 13, { animate: false });
     }
+    if (coordinates && places.includes(place)) addMarker(place, coordinates);
   }
 
-  void showPlace();
+  async function start(): Promise<void> {
+    places = saved.places.map(toPlace);
+    if (!places.some((place) => place.url === currentUrl)) places.push(toPlace({ url: currentUrl, name: placeName(currentUrl) }));
+    renderPlaces();
+    for (const place of places) void locatePlace(place);
+
+    let found = 0;
+    for (const place of [...places]) {
+      setStatus(t("builder_searching", { count: found }));
+      try {
+        const listed = await loadPoiReports(place.url, (partial) => {
+          if (!isClosed()) setStatus(t("builder_searching", { count: found + partial.length }));
+        }, isClosed);
+        if (isClosed()) return;
+        found += listed.length;
+        // The user may have removed the place meanwhile.
+        if (!places.includes(place)) continue;
+        for (const report of listed) {
+          if (report.geodataCount) addReport(report, place);
+          else place.withoutTrack.push(report);
+        }
+      } catch (error) {
+        console.warn("HIKR route builder failed", place.url, error);
+        place.failed = true;
+      }
+      if (isClosed()) return;
+      renderReports();
+    }
+    searching = false;
+    refresh();
+    const open = pending();
+    const known = open.filter((report) => saved.loaded.includes(report.url));
+    const fresh = open.filter((report) => !known.includes(report));
+    await load(fresh.length <= AUTO_LOAD_LIMIT ? open : known);
+  }
+
   void start();
 }
 

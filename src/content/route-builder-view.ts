@@ -1,0 +1,135 @@
+import { DIFFICULTY_FIELDS, DIFFICULTY_LABELS, DIFFICULTY_SCALES, difficultyRank, type DifficultyField } from "../shared/difficulty";
+import { escapeHtml as esc } from "../shared/html";
+import { t } from "../shared/i18n";
+import type { GradeFilter, PoiReport } from "./poi-reports";
+import type { BuilderPlace } from "./route-collection";
+
+const TRASH_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 4h11M6.5 4V2.5h3V4M4 4l.6 9.5h6.8L12 4M6.6 6.5v4.5M9.4 6.5v4.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const FIT_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+export function gradeText(report: PoiReport): string {
+  return DIFFICULTY_FIELDS.flatMap((field) => report.grades[field] ? [`${DIFFICULTY_LABELS[field]} ${report.grades[field]}`] : []).join(" · ");
+}
+
+export function reportLink(report: PoiReport, label = report.title): string {
+  return `<a href="${esc(report.url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
+}
+
+export function shellHtml(layers: [string, string][], opacity: number, minOpacity: number): string {
+  return `
+    <header>
+      <strong>${esc(t("builder_title"))}</strong>
+      <span class="hikr-ext-builder-status" role="status"></span>
+      <button type="button" class="hikr-ext-btn" data-builder="import" disabled title="${esc(t("builder_import_hint"))}">${esc(t("builder_import"))}</button>
+      <button type="button" class="hikr-ext-btn" data-builder="export" disabled title="${esc(t("builder_export_hint"))}">${esc(t("builder_export"))}</button>
+      <input type="file" accept=".json,application/json" hidden />
+      <button type="button" class="hikr-ext-builder-close" data-builder="close" aria-label="${esc(t("builder_close"))}" title="${esc(t("builder_close"))}">✕</button>
+    </header>
+    <aside>
+      <div class="hikr-ext-builder-map-settings">
+        <div class="hikr-ext-builder-layers" role="group" aria-label="${esc(t("builder_layers"))}">
+          ${layers.map(([id, label]) => `<button type="button" data-builder-layer="${id}" aria-pressed="false">${label}</button>`).join("")}
+        </div>
+        <label class="hikr-ext-builder-opacity" title="${esc(t("builder_opacity_hint"))}">
+          ${esc(t("builder_opacity"))}
+          <input type="range" min="${minOpacity}" max="100" step="5" value="${opacity}" />
+          <output></output>
+        </label>
+      </div>
+      <div class="hikr-ext-builder-places"></div>
+      <div class="hikr-ext-builder-filter"></div>
+      <div class="hikr-ext-builder-actions">
+        <button type="button" class="hikr-ext-btn" data-builder="load" hidden></button>
+        <button type="button" class="hikr-ext-btn" data-builder="toggle" disabled>${esc(t("builder_hide_all"))}</button>
+        <button type="button" class="hikr-ext-btn" data-builder="fit" disabled aria-label="${esc(t("builder_fit"))}" title="${esc(t("builder_fit"))}">${FIT_ICON}</button>
+      </div>
+      <ul class="hikr-ext-builder-list"></ul>
+      <div class="hikr-ext-builder-removed" hidden><span></span> <button type="button" data-builder="restore">${esc(t("builder_restore"))}</button></div>
+      <details class="hikr-ext-builder-rest" hidden><summary></summary><ul></ul></details>
+      <button type="button" class="hikr-ext-builder-clear" data-builder="clear">${TRASH_ICON} ${esc(t("builder_clear"))}</button>
+    </aside>
+    <div class="hikr-ext-builder-map"></div>
+    <div class="hikr-ext-builder-confirm" hidden>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="hikr-ext-builder-question">
+        <p id="hikr-ext-builder-question"></p>
+        <button type="button" class="hikr-ext-btn" data-builder="stay">${esc(t("builder_close_cancel"))}</button>
+        <button type="button" class="hikr-ext-btn" data-builder="discard">${esc(t("builder_clear"))}</button>
+        <button type="button" class="hikr-ext-btn hikr-ext-builder-primary" data-builder="remember">${esc(t("builder_remember"))}</button>
+        <button type="button" class="hikr-ext-btn hikr-ext-builder-primary" data-builder="apply-import">${esc(t("builder_import"))}</button>
+      </div>
+    </div>`;
+}
+
+export function placesHtml(places: (BuilderPlace & { failed: boolean })[]): string {
+  return `<h3>${esc(t("builder_places"))}</h3>
+    <ul>${places.map((place) => `<li>
+      <a href="${esc(place.url)}/" target="_blank" rel="noopener noreferrer">${esc(place.name)}</a>
+      ${place.failed ? `<small class="hikr-ext-builder-note">${esc(t("builder_place_failed"))}</small>` : ""}
+      ${places.length > 1 ? `<button type="button" data-builder-place="${esc(place.url)}" aria-label="${esc(t("builder_remove_place", { name: place.name }))}" title="${esc(t("builder_remove_place", { name: place.name }))}">✕</button>` : ""}
+    </li>`).join("")}</ul>
+    <small>${esc(t("builder_places_hint"))}</small>`;
+}
+
+export function filterHtml(reports: PoiReport[], filter: GradeFilter): string {
+  const rows = DIFFICULTY_FIELDS.flatMap((field) => {
+    const graded = reports.filter((report) => Number.isFinite(difficultyRank(field, report.grades[field])));
+    if (!graded.length) return [];
+    const active = filter[field];
+    const grades = new Map(graded.map((report) => [difficultyRank(field, report.grades[field]), report.grades[field]!]));
+    // A chosen limit stays selectable when its report is gone.
+    for (const rank of active ? [active.min, active.max] : []) {
+      const label = DIFFICULTY_SCALES[field].find((step) => step.value === rank)?.label;
+      if (rank !== undefined && label) grades.set(rank, label);
+    }
+    const steps = [...grades].sort(([a], [b]) => a - b);
+    const select = (bound: "min" | "max") => {
+      const open = steps[bound === "min" ? 0 : steps.length - 1][0];
+      const chosen = (active && active[bound]) ?? open;
+      return `<select data-builder-field="${field}" data-builder-bound="${bound}" ${active === false ? "disabled" : ""} aria-label="${DIFFICULTY_LABELS[field]}: ${esc(t(bound === "min" ? "builder_from" : "builder_to"))}">
+        ${steps.map(([rank, grade]) => `<option value="${rank === open ? "" : rank}"${rank === chosen ? " selected" : ""}>${esc(grade)}</option>`).join("")}
+      </select>`;
+    };
+    return [`<div class="hikr-ext-builder-grade">
+      <label><input type="checkbox" data-builder-field="${field}" ${active === false ? "" : "checked"} /> ${DIFFICULTY_LABELS[field]} <small>(${graded.length})</small></label>
+      ${steps.length > 1 ? `<span>${select("min")} – ${select("max")}</span>` : `<span>${esc(steps[0][1])}</span>`}
+    </div>`];
+  });
+  return rows.length ? `<h3>${esc(t("builder_filter"))}</h3>${rows.join("")}` : "";
+}
+
+export function readFilter(container: HTMLElement): GradeFilter {
+  const filter: GradeFilter = {};
+  for (const box of container.querySelectorAll<HTMLInputElement>("input[data-builder-field]")) {
+    const field = box.dataset.builderField as DifficultyField;
+    const range: { min?: number; max?: number } = {};
+    for (const select of container.querySelectorAll<HTMLSelectElement>(`select[data-builder-field="${field}"]`)) {
+      select.disabled = !box.checked;
+      // The outermost grade means "no limit", so harder reports of a place added later stay visible.
+      if (select.value) range[select.dataset.builderBound as "min" | "max"] = Number(select.value);
+    }
+    filter[field] = box.checked ? range : false;
+  }
+  return filter;
+}
+
+export interface RowState {
+  ready: boolean;
+  shown: boolean;
+  lengthKm: number;
+  note: string;
+}
+
+export function rowHtml(report: PoiReport, state: RowState): string {
+  const info = [gradeText(report), report.date, state.lengthKm ? `${state.lengthKm.toFixed(1)} km` : ""].filter(Boolean).join(" · ");
+  const remove = esc(t("builder_remove_track", { title: report.title }));
+  return `
+    <input type="checkbox" ${state.shown ? "checked" : ""} ${state.ready ? "" : "disabled"} aria-label="${esc(t("builder_show_track", { title: report.title }))}" />
+    <span class="hikr-ext-builder-swatch"></span>
+    <div>
+      <button type="button" data-builder-row="zoom" ${state.ready ? "" : "disabled"} title="${esc(t("builder_zoom"))}">${esc(report.title)}</button>
+      <small>${esc(info)}</small>
+      ${state.note ? `<small class="hikr-ext-builder-note">${esc(state.note)}</small>` : ""}
+    </div>
+    <a href="${esc(report.url)}" target="_blank" rel="noopener noreferrer" title="${esc(t("builder_open_report"))}" aria-label="${esc(t("builder_open_report"))}">↗</a>
+    <button type="button" class="hikr-ext-builder-trash" data-builder-row="remove" title="${remove}" aria-label="${remove}">${TRASH_ICON}</button>`;
+}

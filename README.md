@@ -137,8 +137,11 @@ Open **❄ Umkreis ↗** in the panel, enter a place, a radius and a period, and
 Open a waypoint page (`hikr.org/dir/…`) and click **Routen-Builder** in the panel. HikrPlus collects every tour report through that point, including further list pages, and shows their GPX, KML and KMZ tracks together on a full-screen map.
 
 - With more than ten tracks, filter by difficulty first and then click **Load tracks**. Up to ten tracks load automatically.
-- Choose swisstopo, OpenStreetMap or, with a Mapy.com key, Mapy Outdoor as the base map.
+- Choose swisstopo, OpenStreetMap or, with a Mapy.com key, Mapy Outdoor as the base map. The slider below it fades the map so that tracks stand out. HikrPlus remembers both choices.
 - Hover over a report or a line to highlight the track. Click a line for details and the original file.
+- Use the checkboxes, **Hide all** and the bin to choose which tracks appear. Deleted tracks can be restored.
+- To combine several waypoints, close the route builder with **Remember and close** and open it on another waypoint page. The panel button shows how many waypoints are remembered. **Delete all** empties the collection.
+- **Export** saves the whole view as a JSON file: waypoints, reports, tracks, filter, map choice and what is hidden. Someone else can open it with **Import** in their route builder. API keys are not included.
 - Loaded tracks stay in the local database. **Clear cache** in the options removes them.
 
 ### Maps and waypoints

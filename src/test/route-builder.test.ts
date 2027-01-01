@@ -1,7 +1,10 @@
 import { CFB } from "xlsx";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { decodeGeodata } from "../background/geodata";
 import { matchesGrades, parsePoiReports, type PoiReport } from "../content/poi-reports";
+import { parseBuilderFile, serializeBuilder, type SharedBuilder } from "../content/route-builder-file";
+import { filterHtml, readFilter } from "../content/route-builder-view";
+import { clearCollection, readCollection, saveCollection } from "../content/route-collection";
 import { parseGeodata, trackLengthKm } from "../shared/geodata";
 import { parseGeodataLinks, parseHtml } from "../shared/parser";
 import { poiUrl } from "../shared/url";
@@ -92,5 +95,81 @@ describe("reports through a place", () => {
       <td><ul class="mr"><li class="mr"><ul class="mr_in"><li class="mr_in"><a href="https://f.hikr.org/files/gps1.kml">KML</a></li></ul></li></ul></td></tr></table>`, "https://www.hikr.org/tour/post1.html");
     expect(parseGeodataLinks(doc, "https://www.hikr.org/tour/post1.html").map(({ url, format }) => [url, format]))
       .toEqual([["https://f.hikr.org/files/gps1.gpx", "gpx"]]);
+  });
+
+  it("keeps an open grade limit open when harder reports are added", () => {
+    const report = (hikingGrade: string): PoiReport => ({ url: hikingGrade, title: "", grades: { hikingGrade }, geodataCount: 1 });
+    const box = document.createElement("div");
+    box.innerHTML = filterHtml([report("T3"), report("T4"), report("T5")], {});
+    const [min] = box.querySelectorAll("select");
+    min.selectedIndex = 1;
+    const filter = readFilter(box);
+    expect(filter).toEqual({ hikingGrade: { min: 400 } });
+    expect(matchesGrades(report("T6"), filter)).toBe(true);
+    expect(matchesGrades(report("T3"), filter)).toBe(false);
+    // The limit survives a new set of reports that lacks this exact grade.
+    box.innerHTML = filterHtml([report("T2"), report("T6")], filter);
+    expect([...box.querySelectorAll("select")].map((select) => select.selectedOptions[0].text)).toEqual(["T4", "T6"]);
+    expect(readFilter(box)).toEqual(filter);
+  });
+
+  it("remembers a collection and survives damaged storage", () => {
+    // Recent Node versions shadow jsdom's localStorage with an unusable global.
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+      removeItem: (key: string) => store.delete(key)
+    });
+    const collection = { places: [{ url: "https://www.hikr.org/dir/A_1", name: "A" }], filter: { skiGrade: false as const }, removed: ["r"], hidden: [], loaded: ["l"] };
+    expect(saveCollection(collection)).toBe(true);
+    expect(readCollection()).toEqual(collection);
+    clearCollection();
+    expect(readCollection().places).toEqual([]);
+    localStorage.setItem("hikr.ext.routeBuilder.collection", "{broken");
+    expect(readCollection().places).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("route builder file", () => {
+  const place = "https://www.hikr.org/dir/M%C3%BCrlenloch_10494";
+  const builder: SharedBuilder = {
+    places: [{ url: place, name: "Mürlenloch", coordinates: { lat: 46.97, lng: 8.78 } }],
+    filter: { hikingGrade: { min: 400 }, skiGrade: false },
+    layer: "swisstopo", opacity: 40,
+    reports: [{
+      url: "https://www.hikr.org/tour/post1.html", title: "Runde", date: "18 Jul 25", author: "x", grades: { hikingGrade: "T6-" }, geodataCount: 1,
+      color: "#e6003c", shown: false, removed: true, places: [place],
+      links: [{ url: "https://f.hikr.org/files/gps1.gpx", format: "gpx", label: "1.gpx" }],
+      tracks: [{ name: "A", points: [{ lat: 46.1234567, lng: 8.5, ele: 1200.04 }, { lat: 46.2, lng: 8.6 }] }]
+    }]
+  };
+
+  it("restores the exported view and writes nothing beyond it", () => {
+    const withSecret = { ...builder, apiKeys: { mapy: "SECRET" } } as SharedBuilder;
+    const text = serializeBuilder(withSecret);
+    expect(text).not.toContain("SECRET");
+    const expected = structuredClone(builder);
+    expected.reports[0].tracks[0].points[0] = { lat: 46.123457, lng: 8.5, ele: 1200 };
+    expect(parseBuilderFile(text)).toEqual(expected);
+  });
+
+  it("drops foreign addresses and invalid values", () => {
+    const file = JSON.parse(serializeBuilder(builder));
+    file.places.push({ url: "https://evil.example/dir/A_1", name: "evil" }, { url: "javascript:alert(1)", name: "evil" });
+    file.reports[0].links.push({ url: "https://evil.example/hikr.org/a.gpx", format: "gpx" }, { url: "javascript:alert(1)", format: "gpx" });
+    file.reports[0].color = "red;background:url(https://evil.example)";
+    file.reports[0].grades.climbingGrade = "<img>";
+    file.reports[0].tracks[0].points.push(["x", 8], [91, 8], null);
+    file.reports.push({ ...file.reports[0], url: "https://evil.example/tour/post1.html" });
+    const result = parseBuilderFile(JSON.stringify(file));
+    expect(JSON.stringify(result)).not.toMatch(/evil|javascript|<img/);
+    expect(result.reports[0].tracks[0].points).toHaveLength(2);
+  });
+
+  it("rejects other files and newer versions", () => {
+    for (const text of ["", "[]", "{}", '{"format":"hikr-route-builder","version":1,"places":[]}']) expect(() => parseBuilderFile(text)).toThrow(/invalid/);
+    expect(() => parseBuilderFile('{"format":"hikr-route-builder","version":2}')).toThrow(/newer/);
   });
 });

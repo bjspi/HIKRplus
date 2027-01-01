@@ -13,8 +13,8 @@ export interface PoiReport {
   geodataCount: number;
 }
 
-/** Range of accepted grades per discipline, or false to leave it out. */
-export type GradeFilter = Partial<Record<DifficultyField, { min: number; max: number } | false>>;
+/** Accepted grades per discipline (a missing bound means no limit), or false to leave it out. */
+export type GradeFilter = Partial<Record<DifficultyField, { min?: number; max?: number } | false>>;
 
 function text(element: Element | null | undefined): string | undefined {
   return element?.textContent?.replace(/\s+/g, " ").trim() || undefined;
@@ -59,6 +59,6 @@ export function matchesGrades(report: PoiReport, filter: GradeFilter): boolean {
     const rank = difficultyRank(field, report.grades[field]);
     const range = filter[field];
     if (range === undefined || !Number.isFinite(rank)) return true;
-    return range !== false && rank >= range.min && rank <= range.max;
+    return range !== false && rank >= (range.min ?? -Infinity) && rank <= (range.max ?? Infinity);
   });
 }
