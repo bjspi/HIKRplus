@@ -1,12 +1,31 @@
 # Changelog
 
+## v0.2.31 (2027-01-01)
+
+### New
+
+- Trace from one side of a gap to the other, even from junction to junction, to connect both pieces. **Close gaps** shows the new path and the extra distance before you click.
+- The instructions fold away after your first stroke, and the download buttons are easier to tell apart. The list of keys is part of the instructions.
+- A notice next to the downloads tells when the route has several pieces or an unfinished detour.
+- Straight lines without a track are dotted, so they no longer look like a rough recording.
+
+### Fixed
+
+- Erasing the approach of a loop no longer removes the loop. On a round trip, the way back stays where it is. The red preview shows everything that will disappear.
+- Closed loops are followed all the way round instead of there and back.
+- Detours and gaps are no longer lost when you draw elsewhere, turn the route round or undo in the middle of a stroke.
+- After a reload, the route can only be downloaded once all its tracks are loaded.
+- Drawing and erasing stay fast with many tracks and long routes.
+- gpx.studio counts as opened only when all files have arrived.
+- The space bar no longer gets stuck after switching windows.
+
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.31)
+
 ## v0.2.30 (2027-01-01)
 
 - **Open routes:** A route may now consist of several pieces. Erasing in the middle leaves a gap instead of switching to another path at once. **Take another path** closes it with one click if you want.
 - The pencil goes on from every open end and connects two pieces. A stroke elsewhere becomes a piece of its own.
 - GPX files contain one segment per piece.
-
-[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.30)
 
 ## v0.2.29 (2027-01-01)
 

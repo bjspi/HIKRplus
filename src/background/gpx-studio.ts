@@ -23,23 +23,33 @@ async function dropFiles(files: NamedFile[]): Promise<boolean> {
   while (Date.now() - changed < 800 && Date.now() < settled) await wait(100);
   observer.disconnect();
 
-  const name = files[0].name.split(" ").filter(Boolean).join(" ");
-  const shown = () => document.body.innerText.split(name).length;
+  const plain = (text: string) => ["\n", "\t", "\u00a0"].reduce((result, space) => result.replaceAll(space, " "), text).split(" ").filter(Boolean).join(" ");
+  const names = files.map((file) => plain(file.name));
+  const count = (text: string, name: string) => text.split(name).length - 1;
+  // How often each name must appear, as titles can repeat or contain each other.
+  const all = names.join("\n");
+  const expected = [...new Set(names)].map((name) => ({ name, times: count(all, name) }));
+  const shown = () => {
+    const text = plain(document.body.innerText);
+    return expected.map(({ name }) => count(text, name));
+  };
   const before = shown();
   const data = new DataTransfer();
   for (const file of files) data.items.add(new File([file.text], `${file.name}.gpx`, { type: "application/gpx+xml" }));
   const drop = () => window.dispatchEvent(new DragEvent("drop", { dataTransfer: data, cancelable: true }));
   drop();
   let retry = Date.now() + 6000;
-  while (shown() <= before) {
+  while (true) {
+    const now = shown();
+    if (expected.every(({ times }, index) => now[index] - before[index] >= times)) return true;
     if (Date.now() > start + 25_000) return false;
-    if (Date.now() > retry) {
+    // Only when nothing at all arrived, as the files would appear twice otherwise.
+    if (Date.now() > retry && now.every((times, index) => times <= before[index])) {
       drop();
       retry = Infinity;
     }
     await wait(200);
   }
-  return true;
 }
 
 async function hasPermission(): Promise<boolean> {

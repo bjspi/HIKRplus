@@ -1901,7 +1901,13 @@ html.hikr-ext-builder-open { overflow: hidden !important; }
 .hikr-ext-builder-plan input[type="checkbox"] { margin: 2px 0 0; accent-color: var(--hikr-accent); }
 .hikr-ext-builder-plan-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .hikr-ext-builder-plan-buttons .hikr-ext-btn { padding: 0 8px; white-space: nowrap; }
-.hikr-ext-builder-plan-buttons :is([data-builder="route-reports"], [data-builder="route-studio"]) { grid-column: 1 / -1; }
+.hikr-ext-builder-plan-buttons [data-builder="route-gpx"] { grid-column: 1 / -1; }
+.hikr-ext-builder-guide summary { margin-bottom: 4px; color: var(--hikr-accent-strong); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.hikr-ext-builder-guide small { display: block; margin-top: 4px; }
+.hikr-ext-builder-plan .hikr-ext-builder-clear { justify-self: start; margin: 0; padding: 2px 0; }
+.hikr-ext-builder-plan .hikr-ext-builder-clear:disabled { opacity: .5; cursor: default; text-decoration: none; }
+/* A stroke with the finger must not scroll or zoom the page. */
+.hikr-ext-builder-map.is-planning { touch-action: none; }
 .hikr-ext-builder-result strong { font-size: 15px; font-variant-numeric: tabular-nums; }
 .hikr-ext-builder-parts ol { max-height: 132px; margin: 0 0 4px; padding: 0; overflow-y: auto; list-style: none; }
 .hikr-ext-builder-parts li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; margin: 0; padding: 3px 0; line-height: 1.35; }
@@ -1912,8 +1918,7 @@ html.hikr-ext-builder-open { overflow: hidden !important; }
 .hikr-ext-builder-map.is-planning.leaflet-grab { cursor: default; }
 .hikr-ext-builder-map.is-planning.is-snapped.leaflet-grab { cursor: pointer; }
 .hikr-ext-builder-edit { display: grid; gap: 10px; }
-.hikr-ext-builder-plan.is-compact :is(.hikr-ext-builder-edit, [data-builder="route-undo"], [data-builder="route-reverse"], [data-builder="route-clear"]) { display: none; }
-.hikr-ext-builder-plan.is-compact .hikr-ext-builder-plan-buttons { grid-template-columns: 1fr; }
+.hikr-ext-builder-plan.is-compact .hikr-ext-builder-edit { display: none; }
 .hikr-ext-builder-plan .hikr-ext-builder-warning { margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: var(--hikr-accent-pale); color: var(--hikr-accent-strong); font-size: 12.5px; font-weight: 600; }
 .hikr-ext-builder-plan .hikr-ext-builder-note { font-size: 12.5px; }
 .hikr-ext-builder ul.hikr-ext-builder-help { display: grid; gap: 2px; color: var(--hikr-ink-soft); font-size: 12.5px; line-height: 1.4; }

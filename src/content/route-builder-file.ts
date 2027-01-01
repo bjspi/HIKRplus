@@ -5,13 +5,14 @@ import { isTourUrl, poiUrl } from "../shared/url";
 import type { GradeFilter, PoiReport } from "./poi-reports";
 import type { PlannedRoute } from "../shared/track-network";
 import type { BuilderPlace } from "./route-collection";
-import { EMPTY_PLAN, MAX_TOLERANCE, MIN_TOLERANCE, type RoutePlan } from "./route-plan";
+import { EMPTY_PLAN, MAX_TOLERANCE, MIN_TOLERANCE, type RoutePlan, type RouteStop } from "./route-plan";
 
 const FORMAT = "hikr-route-builder";
 const VERSION = 1;
 // Far beyond any real collection. A crafted file could otherwise freeze the page.
 const MAX_POINTS = 5_000_000;
 const MAX_LENGTH_KM = 50_000;
+const MAX_STOPS = 2000;
 
 export interface SharedReport extends PoiReport {
   color: string;
@@ -171,15 +172,44 @@ function readFilter(value: unknown): GradeFilter {
   return filter;
 }
 
-function readRoute(value: unknown): RoutePlan {
-  const { stops, roundTrip, tolerance } = object(value);
+function readStops(value: unknown): RouteStop[] {
+  return array(value).slice(0, MAX_STOPS).map(object).flatMap(({ lat, lng, via, gap }, index) => {
+    const place = coordinates(lat, lng);
+    return place ? [{ ...place, ...(via === true ? { via } : {}), ...(gap === true && index ? { gap } : {}) }] : [];
+  });
+}
+
+/** A plan from a file or the storage of the browser. */
+export function readPlan(value: unknown): RoutePlan {
+  const { stops, roundTrip, tolerance, draft, suggestion } = object(value);
+  const [open, closed] = [readStops(draft), readStops(suggestion)];
   return {
-    stops: array(stops).map(object).flatMap(({ lat, lng, via, gap }, index) => {
-      const place = coordinates(lat, lng);
-      return place ? [{ ...place, ...(via === true ? { via } : {}), ...(gap === true && index ? { gap } : {}) }] : [];
-    }),
+    stops: readStops(stops),
     roundTrip: roundTrip === true,
-    tolerance: Math.min(MAX_TOLERANCE, Math.max(MIN_TOLERANCE, finite(tolerance) ?? EMPTY_PLAN.tolerance))
+    tolerance: Math.min(MAX_TOLERANCE, Math.max(MIN_TOLERANCE, finite(tolerance) ?? EMPTY_PLAN.tolerance)),
+    ...(open.length > 1 ? { draft: open } : {}),
+    ...(closed.length > 1 ? { suggestion: closed } : {})
+  };
+}
+
+export interface WorkState {
+  /** The places the map was showing. With other places the view no longer fits. */
+  places: string;
+  view?: Coordinates & { zoom: number };
+  isBuilding: boolean;
+  /** Earlier plans, which only fit the route they were made from. */
+  history: RoutePlan[];
+  route: string;
+}
+
+export function readWork(value: unknown): WorkState {
+  const { places, view, isBuilding, history, route } = object(value);
+  const { lat, lng, zoom } = object(view);
+  const [center, level] = [coordinates(lat, lng), finite(zoom)];
+  return {
+    places: string(places) ?? "", isBuilding: isBuilding === true, route: string(route) ?? "",
+    history: array(history).map(readPlan),
+    ...(center && level !== undefined ? { view: { ...center, zoom: Math.min(22, Math.max(0, level)) } } : {})
   };
 }
 
@@ -212,6 +242,6 @@ export function parseBuilderFile(text: string): SharedBuilder {
   const { layer, opacity } = object(file.map);
   return {
     places: [...places.values()], reports: [...reports.values()], filter: readFilter(file.filter),
-    layer: string(layer), opacity: finite(opacity) ?? 100, route: readRoute(file.route)
+    layer: string(layer), opacity: finite(opacity) ?? 100, route: readPlan(file.route)
   };
 }

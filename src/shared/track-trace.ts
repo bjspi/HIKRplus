@@ -40,6 +40,12 @@ export function fewestStops(network: Network, chain: Position[]): Coordinates[] 
       if (!way || (direct[index - anchor - 1]?.cost ?? 0) < walked - 2) break;
       next = index;
     }
+    // Halfway round a loop both ways are equally long, so the stop must come a little earlier.
+    const middle = chain[(anchor + next) >> 1];
+    const isMeant = (target: number) => direct[target - anchor - 1]?.steps().some(({ from, to, section }) => section
+      ? from.line === middle.line && Math.min(from.index, to.index) <= middle.index && middle.index <= Math.max(from.index, to.index)
+      : [from, to].some((end) => end.line === middle.line && end.index === middle.index)) ?? true;
+    if (next > anchor + 2 && !isMeant(next)) next = isMeant(next - 1) ? next - 1 : (anchor + next) >> 1;
     stops.push(chain[next]);
     anchor = next;
   }
@@ -59,7 +65,9 @@ function turnsBack(arrival: Step, departure: Step): boolean {
 
 export class Trace {
   private readonly samples: Sample[] = [];
+  /** Where the pencil was, and where it was last close to a path. */
   private last: Coordinates | undefined;
+  private accepted: Coordinates | undefined;
 
   /** reach: how far the pencil may be from a path, in metres. */
   constructor(private readonly network: Network, private readonly reach: number) {}
@@ -69,22 +77,24 @@ export class Trace {
   add(point: Coordinates, isLast = false): void {
     const from = this.last;
     const spacing = this.reach / 2;
-    if (!from) return this.sample(point, 0);
+    if (!from) return this.sample(point);
     const length = metres(from, point);
     if (length < spacing && !(isLast && length)) return;
     // A fast movement leaves long gaps between two events.
     const steps = Math.max(1, Math.floor(length / spacing));
     for (let step = 1; step <= steps; step++) {
       const part = step / steps;
-      this.sample({ lat: from.lat + (point.lat - from.lat) * part, lng: from.lng + (point.lng - from.lng) * part }, metres(this.last!, point) / (steps - step + 1));
+      this.sample({ lat: from.lat + (point.lat - from.lat) * part, lng: from.lng + (point.lng - from.lng) * part });
     }
   }
 
-  private sample(point: Coordinates, step: number): void {
+  private sample(point: Coordinates): void {
     const near = nearbyPositions(this.network, point, this.reach).slice(0, MAX_CHOICES);
+    if (near.length || this.accepted) this.last = point;
     if (!near.length) return;
+    const step = this.accepted ? metres(this.accepted, point) : 0;
+    this.accepted = point;
     const before = this.samples.at(-1);
-    this.last = point;
     const own = near.map((place) => (3 * place.distance / this.reach) ** 2 / 2);
     if (!before) {
       this.samples.push({ places: near, costs: own, previous: near.map(() => -1) });

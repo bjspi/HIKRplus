@@ -10,11 +10,11 @@ import { poiUrl } from "../../shared/url";
 import type { FeatureContext, HikrFeature } from "../feature-types";
 import { isOnSwissMap, mapyLayer, osmLayer, swisstopoLayer } from "../map-layers";
 import { loadPoiReports, matchesGrades, type GradeFilter, type PoiReport } from "../poi-reports";
-import { BuilderFileError, parseBuilderFile, serializeBuilder, type SharedBuilder } from "../route-builder-file";
+import { BuilderFileError, parseBuilderFile, readPlan, serializeBuilder, type SharedBuilder } from "../route-builder-file";
 import { filterHtml, gradeText, placesHtml, readFilter, reportLink, rowHtml, shellHtml, startDialogHtml } from "../route-builder-view";
 import { reportsGpx, routeGpx, tracksGpx } from "../route-gpx";
 import { createRoutePlanner } from "../route-planner";
-import { clearCollection, COLLECTION_KEY, readCollection, readWork, saveCollection, saveWork, type BuilderPlace, type RouteCollection } from "../route-collection";
+import { clearCollection, COLLECTION_KEY, readCollection, loadWork, saveCollection, saveWork, type BuilderPlace, type RouteCollection } from "../route-collection";
 import { ENRICH_CONCURRENCY, loadTour } from "../tour-data";
 import { loadWaypoint } from "../waypoints";
 
@@ -27,7 +27,7 @@ const MIN_OPACITY = 10;
 // Part of the address while the builder is open, so that reloading the page opens it again.
 const HASH = "#builder";
 // Saturated hues that stand out from the greens, browns and greys of hiking maps.
-const COLORS = ["#e6003c", "#0057ff", "#b100e8", "#ff6a00", "#008f8f", "#d6009a", "#5b2be0", "#8f1d00", "#0091e6", "#1f7a00", "#8a5a00", "#111111"];
+const COLORS = ["#e6003c", "#0057ff", "#b100e8", "#e65c00", "#008f8f", "#d6009a", "#5b2be0", "#8f1d00", "#0091e6", "#1f7a00", "#8a5a00", "#111111"];
 
 type LoadState = "idle" | "loading" | "ready" | "empty" | "error";
 type LayerId = "swisstopo" | "mapy" | "osm";
@@ -239,7 +239,7 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
   action("close").focus();
 
   const placeKey = (list: BuilderPlace[]) => list.map((place) => place.url).sort().join("\n");
-  const work = readWork();
+  const work = loadWork();
   const lastView = work.places === placeKey(saved.places) ? work.view : undefined;
   // Until everything is loaded again, the earlier view and tools are kept.
   let isRestoring = true;
@@ -294,7 +294,7 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
   /** Files are on their way to gpx.studio. */
   let isSending = false;
 
-  const planner = createRoutePlanner(map, $(".hikr-ext-builder-plan"), saved.route, work.history, store);
+  const planner = createRoutePlanner(map, $(".hikr-ext-builder-plan"), saved.route, work.route === JSON.stringify(saved.route) ? work.history : [], store);
 
   function highlight(report: BuilderReport, active: boolean): void {
     report.row.classList.toggle("is-active", active);
@@ -363,7 +363,7 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
   function storeWork(): void {
     if (outdated || isRestoring || isClosed()) return;
     const { lat, lng } = map.getCenter();
-    saveWork({ places: placeKey(places), view: { lat, lng, zoom: map.getZoom() }, isBuilding: planner.active, history: planner.history });
+    saveWork({ places: placeKey(places), view: { lat, lng, zoom: map.getZoom() }, isBuilding: planner.active, history: planner.history, route: JSON.stringify(readPlan(planner.plan)) });
   }
 
   function refresh(): void {
@@ -388,12 +388,13 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
     action("export").disabled = searching || loading || !places.length;
     const anyVisible = all().some(isVisible);
     action("fit").disabled = !anyVisible;
+    action("route-studio").disabled = isSending || !planner.route;
     action("studio").disabled = searching || loading || isSending || !anyVisible;
     action("plan").disabled = !planner.active && (searching || loading || !anyVisible);
     action("plan").setAttribute("aria-pressed", String(planner.active));
     action("plan").textContent = t(planner.active ? "builder_route_done" : planner.plan.stops.length ? "builder_route_edit" : "builder_route");
     // While tracks are still coming in, only an existing route has to follow a change.
-    if (!searching && (!loading || planner.route)) planner.update(all().filter(isVisible));
+    if (!searching && !isRestoring && (!loading || planner.route)) planner.update(all().filter(isVisible));
     action("toggle").disabled = !all().some((report) => report.state === "ready" && isListed(report));
     action("toggle").textContent = t(anyVisible ? "builder_hide_all" : "builder_show_all");
     const removed = all().filter((report) => report.removed).length;
@@ -818,8 +819,11 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
     const fresh = open.filter((report) => !known.includes(report));
     await load(fresh.length <= AUTO_LOAD_LIMIT ? open : known);
     if (isClosed()) return;
+    // Only now is the saved route complete. Before, it would be a straight line.
     isRestoring = false;
-    if (work.isBuilding && !planner.active && !action("plan").disabled) planner.setActive(true);
+    refresh();
+    if (!work.isBuilding || planner.active || action("plan").disabled) return;
+    planner.setActive(true);
     refresh();
   }
 

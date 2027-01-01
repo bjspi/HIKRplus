@@ -495,15 +495,75 @@ function nearestOn({ lines }: Network, point: Coordinates, stretches: Iterable<{
   return best && { ...best, coordinates: lines[best.line].points[best.index] };
 }
 
+interface Chunk {
+  section: Section;
+  line: number;
+  from: number;
+  to: number;
+  /** Lowest and highest coordinates. */
+  box: [left: number, bottom: number, right: number, top: number];
+}
+
+/** Points per chunk. Most chunks can be skipped after a look at their box. */
+const CHUNK = 32;
+const chunks = new WeakMap<Network, Chunk[]>();
+
+function chunksOf(network: Network): Chunk[] {
+  let list = chunks.get(network);
+  if (!list) {
+    list = network.sections.flatMap((section) => {
+      const { xy } = network.lines[section.line];
+      const parts: Chunk[] = [];
+      for (let from = section.from; from < section.to; from += CHUNK) {
+        const to = Math.min(section.to, from + CHUNK);
+        const box: Chunk["box"] = [Infinity, Infinity, -Infinity, -Infinity];
+        for (let index = from; index <= to; index++) {
+          const [x, y] = xy[index];
+          box[0] = Math.min(box[0], x);
+          box[1] = Math.min(box[1], y);
+          box[2] = Math.max(box[2], x);
+          box[3] = Math.max(box[3], y);
+        }
+        parts.push({ section, line: section.line, from, to, box });
+      }
+      return parts;
+    });
+    chunks.set(network, list);
+  }
+  return list;
+}
+
+/** Distance from a point to the box around a chunk, in metres. */
+function gapToBox([x, y, scale]: Xy, [left, bottom, right, top]: Chunk["box"]): number {
+  return Math.hypot(Math.max(left - x, 0, x - right), Math.max(bottom - y, 0, y - top)) * scale;
+}
+
 /** The closest place on the network, however far away it is. */
 export function nearestPosition(network: Network, point: Coordinates): Nearby | undefined {
-  return nearestOn(network, point, network.lines.map(({ points }, line) => ({ line, from: 0, to: points.length - 1 })));
+  const xy = project(point);
+  const list = chunksOf(network);
+  const gaps = list.map(({ box }) => gapToBox(xy, box));
+  let best: Nearby | undefined;
+  // The most promising chunk first, so that nearly all others can be skipped.
+  const first = gaps.reduce((least, gap, index) => gap < gaps[least] ? index : least, 0);
+  for (const index of [first, ...list.keys()]) {
+    if (!list[index] || gaps[index] >= (best?.distance ?? Infinity)) continue;
+    const near = nearestOn(network, point, [list[index]]);
+    if (near && near.distance < (best?.distance ?? Infinity)) best = near;
+  }
+  return best;
 }
 
 /** The closest place of every section within reach, nearest first. */
 export function nearbyPositions(network: Network, point: Coordinates, reach: number): Nearby[] {
-  return network.sections.flatMap((section) => nearestOn(network, point, [section]) ?? [])
-    .filter((place) => place.distance <= reach).sort((a, b) => a.distance - b.distance);
+  const xy = project(point);
+  const found = new Map<Section, Nearby>();
+  for (const chunk of chunksOf(network)) {
+    if (gapToBox(xy, chunk.box) > reach) continue;
+    const near = nearestOn(network, point, [chunk]);
+    if (near && near.distance <= reach && near.distance < (found.get(chunk.section)?.distance ?? Infinity)) found.set(chunk.section, near);
+  }
+  return [...found.values()].sort((a, b) => a.distance - b.distance);
 }
 
 export function sectionAt(network: Network, { line, index }: Position): Section | undefined {

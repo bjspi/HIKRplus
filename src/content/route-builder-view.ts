@@ -79,14 +79,17 @@ const MODE_ICONS: Record<PlanMode, string> = {
 };
 
 function planHtml(): string {
-  const button = (name: string) => `<button type="button" class="hikr-ext-btn" data-builder="route-${name}" disabled${name === "reports" ? ` title="${esc(t("builder_route_reports_hint"))}"` : ""}>${esc(t(`builder_route_${name}`))}</button>`;
+  const button = (name: string) => `<button type="button" class="hikr-ext-btn" data-builder="route-${name}" disabled${name === "reports" || name === "studio" ? ` title="${esc(t(`builder_route_${name}_hint`))}"` : ""}>${esc(t(`builder_route_${name}`))}</button>`;
   const modes: [PlanMode, number][] = [["draw", 4], ["erase", 2], ["section", 2], ["points", 4]];
   return `
     <div class="hikr-ext-builder-edit">
       <div class="hikr-ext-builder-layers hikr-ext-builder-modes" role="group" aria-label="${esc(t("builder_mode"))}">
         ${modes.map(([mode]) => `<button type="button" data-route-mode="${mode}" aria-pressed="false">${MODE_ICONS[mode]}<span>${esc(t(`builder_mode_${mode}`))}</span></button>`).join("")}
       </div>
+      <details class="hikr-ext-builder-guide"><summary>${esc(t("builder_guide"))}</summary>
       ${modes.map(([mode, count]) => `<ul class="hikr-ext-builder-help" data-route-help="${mode}" hidden>${Array.from({ length: count }, (_, index) => `<li><b>${esc(t(`builder_help_${mode}_${index + 1}_key`))}</b> ${esc(t(`builder_help_${mode}_${index + 1}`))}</li>`).join("")}</ul>`).join("")}
+      <small>${esc(t("builder_guide_keys"))}</small>
+      </details>
     </div>
     <div class="hikr-ext-builder-result"></div>
     <small class="hikr-ext-builder-note hikr-ext-builder-route-changed" role="status" hidden>${esc(t("builder_route_changed"))}</small>
@@ -101,16 +104,20 @@ function planHtml(): string {
       <span>${esc(t("builder_gap"))}</span>
       <button type="button" class="hikr-ext-btn" data-route-gap></button>
     </div>
-    <div class="hikr-ext-builder-plan-buttons">${["undo", "reverse", "clear", "gpx", "reports", "studio"].map(button).join("")}</div>
     <div class="hikr-ext-builder-edit">
       <label><input type="checkbox" data-route-round /> ${esc(t("builder_route_round"))}</label>
+      <div class="hikr-ext-builder-plan-buttons">${["undo", "reverse"].map(button).join("")}</div>
+    </div>
+    <div class="hikr-ext-builder-plan-buttons">${["gpx", "reports", "studio"].map(button).join("")}</div>
+    <div class="hikr-ext-builder-edit">
       <div class="hikr-ext-builder-parts"></div>
       <label class="hikr-ext-builder-slider" title="${esc(t("builder_route_tolerance_hint"))}">
         ${esc(t("builder_route_tolerance"))}
         <input type="range" min="${MIN_TOLERANCE}" max="${MAX_TOLERANCE}" step="5" data-route-tolerance />
         <output data-route-tolerance-value></output>
       </label>
-      <small>${esc(t("builder_route_tolerance_hint"))} <span class="hikr-ext-builder-merged"></span></small>
+      <small class="hikr-ext-builder-merged"></small>
+      <button type="button" class="hikr-ext-builder-clear" data-builder="route-clear" disabled>${TRASH_ICON} ${esc(t("builder_route_clear"))}</button>
     </div>`;
 }
 
@@ -121,11 +128,12 @@ const km = (metres: number) => `${(metres / 1000).toFixed(1)} km`;
 const distanceText = (metres: number) => metres < 1000 ? `${Math.round(metres)} m` : km(metres);
 
 /** Length, climb and everything the user should double-check. */
-export function routeSummaryHtml(route: PlannedRoute | undefined, stops: number): string {
+export function routeSummaryHtml(route: PlannedRoute | undefined, stops: number, open: string[] = []): string {
   if (!route?.length) return `<p>${esc(t(stops ? "builder_route_next" : "builder_route_start"))}</p>`;
   const climb = route.ascent || route.descent ? ` · ↑ ${Math.round(route.ascent)} m · ↓ ${Math.round(route.descent)} m` : "";
   const gaps = route.parts.filter((part) => !part.source);
   const warnings = [
+    ...open,
     ...(gaps.length ? [t("builder_route_gaps", { count: gaps.length, length: distanceText(gaps.reduce((sum, part) => sum + part.length, 0)) })] : []),
     ...(route.coarseLength > MIN_LISTED_PART ? [t("builder_route_coarse", { length: distanceText(route.coarseLength) })] : [])
   ];
@@ -159,7 +167,7 @@ export function placesHtml(places: (BuilderPlace & { failed: boolean })[]): stri
       ${place.failed ? `<small class="hikr-ext-builder-note">${esc(t("builder_place_failed"))}</small>` : ""}
       <button type="button" data-builder-place="${esc(place.url)}" aria-label="${esc(t("builder_remove_place", { name: place.name }))}" title="${esc(t("builder_remove_place", { name: place.name }))}">✕</button>
     </li>`).join("")}</ul>
-    <small>${esc(t("builder_places_hint"))}</small>`;
+    <small>${esc(t("builder_places_hint", { button: t("panel_btn_builder") }))}</small>`;
 }
 
 export function filterHtml(reports: PoiReport[], filter: GradeFilter): string {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Eraser, eraseRoute } from "../content/route-eraser";
-import { applySection, applyStroke, finishDraft, insertStop, isSameWay, piecesOf, removeStop, reverseStops, type RouteStop } from "../content/route-plan";
+import { applySection, applyStroke, closeGaps, finishDraft, nearestEnd, insertStop, isSameWay, piecesOf, removeStop, reverseStops, type RouteStop } from "../content/route-plan";
 import { reportsGpx, routeGpx, routeSections, tracksGpx } from "../content/route-gpx";
 import { parseGeodata, type TrackPoint } from "../shared/geodata";
 import { parseHtml, parseReportText } from "../shared/parser";
@@ -216,13 +216,13 @@ describe("route plan", () => {
   it("walks a round trip the other way and keeps its start", () => {
     const sourcesOf = (stops: typeof round.stops) => mergeParts(planRoute(loop, stops, true).parts).map((part) => part.source);
     expect(sourcesOf(round.stops)).toEqual(["A", "B"]);
-    const once = reverseStops(loop, round);
+    const once = reverseStops(loop, round).stops;
     expect(once[0]).toEqual(round.stops[0]);
     expect(sourcesOf(once)).toEqual(["B", "A"]);
-    const twice = reverseStops(loop, { ...round, stops: once });
+    const twice = reverseStops(loop, { ...round, stops: once }).stops;
     expect(sourcesOf(twice)).toEqual(["A", "B"]);
-    expect(reverseStops(loop, { ...round, stops: twice })).toHaveLength(3);
-    expect(reverseStops(loop, { ...round, roundTrip: false })).toEqual([...round.stops].reverse());
+    expect(reverseStops(loop, { ...round, stops: twice }).stops).toHaveLength(3);
+    expect(reverseStops(loop, { ...round, roundTrip: false }).stops).toEqual([...round.stops].reverse());
   });
 
   it("notices a different way of the same length but not another track on the same way", () => {
@@ -491,7 +491,7 @@ describe("route with gaps", () => {
   it("keeps the gap when stops are removed or the route is turned round", () => {
     expect(piecesOf(removeStop([...stops, at(2900, 0)], 2)).map((piece) => piece.length)).toEqual([2, 2]);
     expect(removeStop(stops.slice(1), 0)[0].gap).toBeUndefined();
-    const turned = reverseStops(network, plan);
+    const turned = reverseStops(network, plan).stops;
     expect(turned.map(({ gap }) => Boolean(gap))).toEqual([false, false, true, false]);
     near(lengthOf(turned), 1500);
   });
@@ -517,6 +517,136 @@ describe("route with gaps", () => {
     expect(piecesOf(list)).toHaveLength(2);
     near(lengthOf(list), 2300, 70);
     near(lengthOf(finishDraft({ ...plan, draft }, route, 60, "end")), 1500, 70);
+  });
+});
+
+describe("findings of the review", () => {
+  const near = (value: number, expected: number, margin = 60) => expect(Math.abs(value - expected), `${value} instead of ${expected}`).toBeLessThan(margin);
+  const wipe = (network: ReturnType<typeof buildNetwork>, stops: RouteStop[], roundTrip: boolean, ...brush: [number, number][]) => {
+    const eraser = new Eraser(planRoute(network, stops, roundTrip), 20);
+    brush.forEach(([x, y]) => eraser.add(at(x, y)));
+    const result = eraseRoute(network, { stops, roundTrip }, eraser);
+    return { ...result, route: planRoute(network, result.stops, result.roundTrip), preview: eraser.preview() };
+  };
+  const square = source("S", [0, 0], [400, 0], [400, 400], [0, 400], [0, 0]);
+
+  it("keeps a loop when its approach is erased", () => {
+    // Out on the straight approach, round the loop and back on the approach.
+    const network = buildNetwork([source("Z", [-1000, 0], [0, 0]), square], 15);
+    const stops = [at(-1000, 0), at(400, 0), at(400, 400), at(0, 400), at(-1000, 0)];
+    near(planRoute(network, stops, false).length, 3600);
+    const result = wipe(network, stops, false, [-600, 0], [-450, 0]);
+    near(result.route.length, 3600 - 2 * 190);
+    expect(piecesOf(result.stops)).toHaveLength(3);
+  });
+
+  it("shows everything that disappears with a side trip", () => {
+    const network = buildNetwork([A, source("X", [500, 0], [500, 600])], 15);
+    const result = wipe(network, [at(0, 0), at(500, 500), at(1000, 0)], false, [500, 200], [500, 250]);
+    near(result.route.length, 1000 + 2 * 180);
+    expect(result.preview).toHaveLength(1);
+    expect(Math.max(...result.preview[0].map(({ lat }) => lat))).toBeCloseTo(at(0, 500).lat, 4);
+  });
+
+  it("goes all the way round a closed track", () => {
+    const network = buildNetwork([square], 15);
+    const trace = new Trace(network, 60);
+    for (const [x, y] of [[0, 0], [400, 0], [400, 400], [0, 400], [0, 0]]) trace.add(at(x, y), true);
+    const sides = (stops: RouteStop[]) => {
+      const route = planRoute(network, stops, false);
+      near(route.length, 1600, 80);
+      for (const [x, y] of [[200, 0], [400, 200], [200, 400], [0, 200]]) expect(route.legs.flat().some((point) => Math.hypot((point.lng - at(x, y).lng) / EAST, (point.lat - at(x, y).lat) / METRE) < 20), `${x},${y}`).toBe(true);
+    };
+    sides(trace.stops());
+    sides(applySection(network, { stops: [], roundTrip: false, tolerance: 15 }, network.sections.reduce((a, b) => a.to - a.from > b.to - b.from ? a : b)));
+  });
+
+  it("suggests another way without cutting off the far end of a round trip", () => {
+    const network = buildNetwork([source("D", [0, 0], [3000, 0]), source("U", [1000, 0], [1000, 400], [2000, 400], [2000, 0])], 30);
+    // Out on the detour and back on the straight path, which is the other way as well.
+    const stops = [at(500, 0), { ...at(1500, 400), via: true }, at(2500, 0)];
+    const { suggestion } = wipe(network, stops, true, [1480, 400], [1520, 400]);
+    near(planRoute(network, suggestion!, true).length, 4000);
+  });
+
+  it("keeps the way back of a round trip when the way out is erased", () => {
+    const network = buildNetwork([source("D", [0, 0], [1000, 0]), source("U", [0, 0], [0, 400], [1000, 400], [1000, 0])], 15);
+    const stops = [at(0, 0), at(1000, 0)];
+    near(planRoute(network, stops, true).length, 2800);
+    near(wipe(network, stops, true, [50, 0], [950, 0]).route.length, 1900, 80);
+    near(wipe(network, stops, true, [300, 0], [700, 0]).route.length, 2360, 80);
+    near(wipe(network, stops, true, [300, 400], [700, 400]).route.length, 2360, 80);
+  });
+
+  const network = buildNetwork([A, source("L", [1000, 0], [1000, 400], [2000, 400], [2000, 0])], 30);
+  const gap = (x: number, y: number): RouteStop => ({ ...at(x, y), via: true, gap: true });
+  const lengthOf = (stops: RouteStop[], roundTrip = false) => planRoute(network, stops, roundTrip).length;
+  const draw = (plan: { stops: RouteStop[]; draft?: RouteStop[] }, ...corners: [number, number][]) =>
+    applyStroke({ roundTrip: false, tolerance: 30, ...plan }, planRoute(network, plan.stops, false), corners.map(([x, y]) => at(x, y)), 60);
+
+  it("keeps the gap when a detour starts right at it", () => {
+    const result = draw({ stops: [at(0, 0), { ...at(700, 0), via: true }, gap(1000, 0), at(2800, 0)] }, [1000, 0], [1500, 400], [2000, 0]);
+    expect(piecesOf(result.stops)).toHaveLength(2);
+    near(lengthOf(result.stops), 700 + 1800 + 800);
+  });
+
+  it("connects both sides of a gap from junction to junction", () => {
+    const stops: RouteStop[] = [at(100, 0), { ...at(1200, 0), via: true }, gap(1800, 0), at(2600, 0)];
+    for (const corners of [[[1000, 0], [1500, 400], [2000, 0]], [[2000, 0], [1500, 400], [1000, 0]], [[1200, 0], [1000, 400], [2000, 400], [2000, 0]]] as [number, number][][]) {
+      const result = draw({ stops }, ...corners);
+      expect(piecesOf(result.stops)).toHaveLength(1);
+      near(lengthOf(result.stops), corners.length === 3 ? 3300 : 3700, 90);
+    }
+  });
+
+  it("turns a round trip with a gap behind its start", () => {
+    const plan = { stops: [at(0, 0), { ...at(1000, 0), gap: true }, at(2000, 0)], roundTrip: true, tolerance: 30 };
+    const turned = reverseStops(network, plan);
+    near(lengthOf(turned.stops, turned.roundTrip), lengthOf(plan.stops, true));
+  });
+
+  it("does not use up or lose an open detour", () => {
+    const stops = [at(100, 0), at(900, 0)];
+    const draft = [at(500, 0), at(560, 0)];
+    const far = draw({ stops, draft }, [1500, 400], [1900, 400]);
+    expect(far.draft).toEqual(draft);
+    expect(piecesOf(far.stops)).toHaveLength(2);
+    const second = draw({ stops, draft: [at(700, 0), at(1000, 300)] }, [300, 0], [300, 200]);
+    expect(second.draft![0]).toMatchObject(at(300, 0));
+    expect(piecesOf(second.stops)).toHaveLength(2);
+    expect(finishDraft({ stops: [], draft, roundTrip: false, tolerance: 30 }, undefined, 60, "return")).toHaveLength(2);
+  });
+
+  it("closes only gaps with a path across and goes on from the nearest end", () => {
+    const apart = buildNetwork([A, source("F", [0, 3000], [1000, 3000])], 30);
+    const stops: RouteStop[] = [at(0, 0), at(500, 0), { ...at(900, 0), gap: true }, at(1500, 0), { ...at(0, 3000), gap: true }, at(900, 3000)];
+    expect(closeGaps(apart, stops).map(({ gap }) => Boolean(gap))).toEqual([false, false, false, false, true, false]);
+    expect(nearestEnd(apart, stops, at(600, 0))).toBe(stops[1]);
+    expect(nearestEnd(apart, stops, at(1700, 0))).toBe(stops[3]);
+    expect(nearestEnd(apart, stops, at(1000, 3000))).toBe(stops[5]);
+  });
+
+  it("names a stretch without a track even when it is short", () => {
+    const apart = buildNetwork([source("P", [0, 0], [1000, 0]), source("Q", [1040, 0], [2000, 0])], 10);
+    const sections = routeSections(planRoute(apart, [at(0, 0), at(1000, 0), at(1040, 0), at(2000, 0)], false), true);
+    expect(sections.map(({ source }) => source)).toEqual(["P", undefined, "Q"]);
+    const file = reportsGpx("x", planRoute(apart, [at(0, 0), at(900, 0)], false), (url) => ({ url, title: "T", grades: {}, geodataCount: 1, text: "a\uFFFEb\uD800c" }), []);
+    expect(file).toContain("<hikr:text>abc</hikr:text>");
+  });
+
+  it("stays fast with many tracks and a long route", () => {
+    const many = Array.from({ length: 60 }, (_, row) => ({ id: `${row}`, tracks: [{ points: Array.from({ length: 700 }, (_, index) => at(index * 15, row * 150 + Math.sin(index / 9) * 20)) }] }));
+    const large = buildNetwork(many, 30);
+    const trace = new Trace(large, 8);
+    trace.add(at(0, 0));
+    let start = performance.now();
+    for (let step = 1; step <= 100; step++) trace.add(at(step * 5, 75));
+    const pencil = (performance.now() - start) / 100;
+    const eraser = new Eraser(planRoute(large, Array.from({ length: 5 }, (_, row) => at(row % 2 ? 10000 : 0, 0)), false), 4);
+    start = performance.now();
+    for (let step = 1; step <= 100; step++) eraser.add(at(5000 + step, 0));
+    expect(pencil).toBeLessThan(8);
+    expect((performance.now() - start) / 100).toBeLessThan(4);
   });
 });
 

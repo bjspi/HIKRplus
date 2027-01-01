@@ -1,4 +1,5 @@
 import type { GradeFilter } from "./poi-reports";
+import { readPlan, readWork, type WorkState } from "./route-builder-file";
 import { EMPTY_PLAN, type RoutePlan } from "./route-plan";
 
 export const COLLECTION_KEY = "hikr.ext.routeBuilder.collection";
@@ -28,7 +29,7 @@ const EMPTY: RouteCollection = { places: [], filter: {}, removed: [], hidden: []
 export function readCollection(): RouteCollection {
   try {
     const stored = JSON.parse(localStorage.getItem(COLLECTION_KEY) ?? "{}") as Partial<RouteCollection>;
-    return { ...EMPTY, ...stored };
+    return { ...EMPTY, ...stored, route: readPlan(stored.route) };
   } catch {
     return { ...EMPTY };
   }
@@ -50,23 +51,15 @@ export function clearCollection(): void {
 }
 
 /** Where the user left off, so that the next visit goes on from there. */
-export interface WorkState {
-  /** The places the map was showing. With other places the view no longer fits. */
-  places: string;
-  view?: { lat: number; lng: number; zoom: number };
-  isBuilding: boolean;
-  history: RoutePlan[];
-}
-
-export function readWork(): WorkState {
-  const empty: WorkState = { places: "", isBuilding: false, history: [] };
+export function loadWork(): WorkState {
   try {
-    return { ...empty, ...JSON.parse(localStorage.getItem(WORK_KEY) ?? "{}") as Partial<WorkState> };
+    return readWork(JSON.parse(localStorage.getItem(WORK_KEY) ?? "{}"));
   } catch {
-    return empty;
+    return readWork({});
   }
 }
 
 export function saveWork(work: WorkState): void {
-  try { localStorage.setItem(WORK_KEY, JSON.stringify({ ...work, history: work.history.slice(-MAX_HISTORY) })); } catch { /* only a convenience */ }
+  // Without room an outdated state would be worse than none.
+  try { localStorage.setItem(WORK_KEY, JSON.stringify({ ...work, history: work.history.slice(-MAX_HISTORY) })); } catch { localStorage.removeItem(WORK_KEY); }
 }

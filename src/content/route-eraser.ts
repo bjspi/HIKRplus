@@ -2,7 +2,7 @@ import type { TrackPoint } from "../shared/geodata";
 import { nearestPosition, pathFinder, type Network, type PlannedRoute, type Position } from "../shared/track-network";
 import { fewestStops } from "../shared/track-trace";
 import type { Coordinates } from "../shared/types";
-import { fromPieces, metres, piecesOf, type RoutePlan, type RouteStop } from "./route-plan";
+import { fromPieces, metres, piecesOf, wayBackPins, type RoutePlan, type RouteStop } from "./route-plan";
 
 /** Makes an erased stretch so expensive that any other way is better. */
 const ERASED_FACTOR = 1000;
@@ -74,12 +74,37 @@ export class Eraser {
 
   add(point: Coordinates): void {
     const from = this.last ?? point;
-    this.places.forEach((place, index) => { this.erased[index] ||= gapTo(place, from, point) <= this.radius; });
+    // Most of a long route is far away, which a look at the latitude already tells.
+    const margin = this.radius / 111_000;
+    const [low, high] = [Math.min(from.lat, point.lat) - margin, Math.max(from.lat, point.lat) + margin];
+    for (let index = 0; index < this.places.length; index++) {
+      const place = this.places[index];
+      if (place.lat >= low && place.lat <= high && gapTo(place, from, point) <= this.radius) this.erased[index] = true;
+    }
     this.last = point;
   }
 
+  /** Everything that will be removed, as lines. */
+  preview(): Place[][] {
+    return this.runs().map(({ from, to }) => this.places.slice(this.places.indexOf(from), this.places.indexOf(to) + 1));
+  }
+
+  /** Whether the route leads back from a to b on the way it took from a. */
+  private isThereAndBack(a: Place, b: Place): boolean {
+    const island = this.places.slice(this.places.indexOf(a), this.places.indexOf(b) + 1);
+    if (island.some(({ isStart }, index) => index > 0 && isStart)) return false;
+    const half = (b.at - a.at) / 2;
+    let back = island.length - 1;
+    return island.every((place) => {
+      const gone = place.at - a.at;
+      if (gone > half) return true;
+      while (back > 0 && b.at - island[back].at < gone) back--;
+      return metres(place, island[back]) <= 2 * this.radius;
+    });
+  }
+
   /** The erased stretches as lines. */
-  pieces(): Place[][] {
+  private pieces(): Place[][] {
     const pieces: Place[][] = [];
     this.places.forEach((place, index) => {
       if (!this.erased[index]) return;
@@ -98,7 +123,7 @@ export class Eraser {
     for (let index = 0; index < runs.length; index++) {
       const { from, to } = runs[index];
       // The way there and back on the same path: what lies beyond is cut off as well.
-      const back = runs.map((run, other) => other > index && isNear(from, run.to) && isNear(to, run.from)).lastIndexOf(true);
+      const back = runs.map((run, other) => other > index && isNear(from, run.to) && isNear(to, run.from) && this.isThereAndBack(to, run.from)).lastIndexOf(true);
       const isWholeRoute = back > index && from.at <= this.radius && runs[back].to.at >= this.length - this.radius;
       if (back > index && !isWholeRoute) runs.splice(index, back - index + 1, { from, to: runs[back].to });
     }
@@ -149,17 +174,17 @@ export function eraseRoute(network: Network, plan: Pick<RoutePlan, "stops" | "ro
   const wanted = new Set<Coordinates>(walked.map(({ point }) => point));
   network.lines.forEach(({ points }, line) => points.forEach((point, index) => { if (wanted.has(point)) positions.set(point, { line, index }); }));
 
-  const last = entries.at(-1)!.at(-1)!;
-  if (roundTrip && runs.some(({ from, to }) => from.at <= radius || to.at > last.at)) {
-    // The circle is open now, so its way back becomes an ordinary part of the route.
-    roundTrip = false;
-    const wayBack = legs.at(-1)!.flatMap(({ point }) => positions.get(point) ?? []).filter((_, index, all) => index % 10 === 0 || index === all.length - 1);
-    const first = entries[0][0];
-    const pins = wayBack.length ? fewestStops(network, wayBack).slice(1, -1) : [];
-    entries.at(-1)!.push(
-      ...pins.map((stop): Entry => ({ stop: { ...stop, via: true }, at: walked.find((place) => metres(place, stop) < 1 && place.at >= last.at)?.at ?? last.at })),
-      { stop: place(first.stop), at: walked.at(-1)!.at }
-    );
+  const last = entries.at(-1)?.at(-1);
+  if (!last || !runs.length) return { stops: plan.stops, roundTrip };
+  if (roundTrip) {
+    entries.at(-1)!.push(...wayBackPins(network, route).map((stop): Entry => ({
+      stop, at: walked.find((place) => place.at >= last.at && metres(place, stop) < 1)?.at ?? last.at
+    })));
+    if (runs.some(({ from, to }) => from.at <= radius || to.at > last.at)) {
+      // The circle is open now, so its way back becomes an ordinary part of the route.
+      roundTrip = false;
+      entries.at(-1)!.push({ stop: place(entries[0][0].stop), at: walked.at(-1)!.at });
+    }
   }
 
   const used = new Map<number, [number, number][]>();
@@ -202,10 +227,19 @@ export function eraseRoute(network: Network, plan: Pick<RoutePlan, "stops" | "ro
       const direction = Math.sign(b.index - a.index);
       return Array.from({ length: Math.abs(b.index - a.index) }, (_, index) => ({ line: a.line, index: a.index + direction * (index + 1) }));
     })];
-    let first = 0;
-    while (first < chain.length - 1 && head.has(keyOf(chain[first + 1]))) first++;
-    let until = chain.length - 1;
-    while (until > first && tail.has(keyOf(chain[until - 1]))) until--;
+    /** How many places the way shares with the route, without jumping to a much earlier or later part of it. */
+    function shared(places: Position[], visits: Map<string, number>, from: number): number {
+      const pointOf = ({ line, index }: Position) => network.lines[line].points[index];
+      let count = 0;
+      for (let at = from; count < places.length - 1; count++) {
+        const next = visits.get(keyOf(places[count + 1]));
+        if (next === undefined || Math.abs(next - at) > metres(pointOf(places[count]), pointOf(places[count + 1])) + 4 * radius) break;
+        at = next;
+      }
+      return count;
+    }
+    const first = shared(chain, head, from.at);
+    const until = Math.max(first, chain.length - 1 - shared([...chain].reverse(), tail, to.at));
     // Every tenth point is enough to recognise the way.
     const pins = fewestStops(network, chain.slice(first, until + 1).filter((_, index, all) => index % 10 === 0 || index === all.length - 1));
     return {

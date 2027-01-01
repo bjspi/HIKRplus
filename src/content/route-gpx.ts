@@ -30,8 +30,11 @@ export interface RouteSection {
   gap?: boolean;
 }
 
-/** XML does not allow control characters, not even escaped. */
-const esc = (text: string) => escapeHtml([...text].filter((char) => char >= " " || char === "\n" || char === "\t").join(""));
+/** XML does not allow control characters and halves of characters, not even escaped. */
+const esc = (text: string) => escapeHtml([...text].filter((char) => {
+  const code = char.codePointAt(0)!;
+  return code >= 0x10000 || (code >= 0x20 && code < 0xd800) || (code >= 0xe000 && code <= 0xfffd) || char === "\n" || char === "\t";
+}).join(""));
 
 const isSamePlace = (a: Coordinates | undefined, b: Coordinates) => a?.lat === b.lat && a.lng === b.lng;
 const joined = (points: TrackPoint[]) => points.filter((point, index) => !isSamePlace(points[index - 1], point));
@@ -47,7 +50,9 @@ export function routeSections(route: PlannedRoute, onlyFollowed = false): RouteS
     at += length;
     const last = sections.at(-1);
     const isShort = (section: RouteSection) => section.to - section.from < MIN_SECTION;
-    if (last && !gap && (isShort(part) || isShort(last) || keyOf(last) === keyOf(part))) {
+    // A stretch without a track is never hidden in its neighbours.
+    const isAlike = Boolean(last?.source) === Boolean(source);
+    if (last && !gap && isAlike && (isShort(part) || isShort(last) || keyOf(last) === keyOf(part))) {
       // The longer piece says what the section is about.
       const main = last.to - last.from >= length ? last : part;
       sections[sections.length - 1] = { ...main, points: [...last.points, ...points], from: last.from, to: part.to, gap: last.gap };
