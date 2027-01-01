@@ -6,7 +6,7 @@
 
 Compare tours on [hikr.org](https://www.hikr.org/) without opening every report. HikrPlus shows duration, ascent, descent, distance, highest point and waypoints directly in tour lists and watchlists. Filter by difficulty, check the drive to each starting point and export your shortlist.
 
-**[Download the latest release](https://github.com/bjspi/HIKRplus/releases/latest)** · [Install or update](#install-or-update) · [Plan a tour](#plan-a-tour) · [Route builder](docs/route-builder.md) · [Set up driving times](#driving-times-and-fuel-costs) · [Changelog](CHANGELOG.md)
+**[Download the latest release](https://github.com/bjspi/HIKRplus/releases/latest)** · [Install or update](#install-or-update) · [Plan a tour](#plan-a-tour) · [Route builder](guide/route-builder.md) · [Set up driving times](#driving-times-and-fuel-costs) · [Changelog](CHANGELOG.md)
 
 ![HIKR search results with tour stats, driving times and the filter panel](screenshots/search-results.jpg)
 
@@ -146,7 +146,7 @@ Open **❄ Umkreis ↗** in the panel, enter a place, a radius and a period, and
 
 ![Finished loop over Säntis with arrows, distance, climb and its sources](screenshots/route-builder.jpg)
 
-**[Read the full route builder guide →](docs/route-builder.md)**
+**[Read the full route builder guide →](guide/route-builder.md)**
 
 Check every route yourself before you go: recorded tracks can be inaccurate or outdated.
 
