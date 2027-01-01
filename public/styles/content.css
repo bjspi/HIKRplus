@@ -1906,6 +1906,8 @@ html.hikr-ext-builder-open { overflow: hidden !important; }
 .hikr-ext-builder-guide small { display: block; margin-top: 4px; }
 .hikr-ext-builder-plan .hikr-ext-builder-clear { justify-self: start; margin: 0; padding: 2px 0; }
 .hikr-ext-builder-plan .hikr-ext-builder-clear:disabled { opacity: .5; cursor: default; text-decoration: none; }
+.hikr-ext-builder-repeats button { width: 100%; }
+.hikr-ext-builder-result small { margin-left: 6px; }
 /* A stroke with the finger must not scroll or zoom the page. */
 .hikr-ext-builder-map.is-planning { touch-action: none; }
 .hikr-ext-builder-result strong { font-size: 15px; font-variant-numeric: tabular-nums; }

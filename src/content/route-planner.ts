@@ -9,6 +9,7 @@ import type { PoiReport } from "./poi-reports";
 import { routePartsHtml, routeSummaryHtml, type PlanMode } from "./route-builder-view";
 import { Eraser, eraseRoute, isOnRoute } from "./route-eraser";
 import { applySection, applyStroke, closeGaps, finishDraft, fromPieces, insertStop, isSameWay, nearestEnd, piecesOf, removeStop, reverseStops, wayBackPins, type RoutePlan } from "./route-plan";
+import { repeatedLength, shortestWalk } from "./route-walk";
 
 /** How close to a path the pointer must be, in pixels. */
 const SNAP_PIXELS = 24;
@@ -28,6 +29,11 @@ const MAX_NAMES = 6;
 const MIN_DRAWN_LINK = 2;
 /** Outside and inside of what the eraser has touched. */
 const ERASED_COLORS = ["#fff", "#e6003c"];
+/** Pixels between two arrows on the route, and their length. */
+const ARROW_SPACING = 110;
+const ARROW_SIZE = 12;
+/** Metres between start and end of a route that counts as closed. */
+const CLOSED_DISTANCE = 150;
 const ROUTE_PANE = "hikr-ext-route";
 
 export interface PlannerSource extends PoiReport {
@@ -64,6 +70,8 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
   let draftRoute: PlannedRoute | undefined;
   /** How the gaps could be closed. */
   let closing: { stops: RoutePlan["stops"]; route: PlannedRoute } | undefined;
+  /** A walk over the same paths that repeats less. */
+  let shorter: { stops: RoutePlan["stops"]; route: PlannedRoute } | undefined;
   /** The route as the user last saw it after an edit, to notice when hiding a track changes it. */
   let intended: PlannedRoute | undefined;
   const history = [...earlier];
@@ -76,6 +84,7 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
   const renderer = L.svg({ pane: ROUTE_PANE });
   const networkLayer = L.layerGroup();
   const routeLayer = L.layerGroup().addTo(map);
+  const arrowLayer = L.layerGroup().addTo(map);
   const draftLayer = L.layerGroup();
   const stopLayer = L.layerGroup();
   /** The stroke being drawn, or the section below the pointer. */
@@ -131,6 +140,36 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
     }
   }
 
+  /** Show which way the route goes. Where it comes past twice, there are arrows both ways. */
+  function drawArrows(): void {
+    arrowLayer.clearLayers();
+    const view = map.getBounds().pad(.1);
+    const arrows: L.LatLng[][] = [];
+    let walked = ARROW_SPACING / 2;
+    for (const leg of route?.legs ?? []) {
+      const points = leg.map((point) => map.latLngToLayerPoint(point));
+      points.slice(1).forEach((to, index) => {
+        const from = points[index];
+        const length = from.distanceTo(to);
+        for (let at = ARROW_SPACING - walked; at <= length; at += ARROW_SPACING) {
+          const tip = from.add(to.subtract(from).multiplyBy(at / length));
+          if (!view.contains(map.layerPointToLatLng(tip))) continue;
+          // The direction over a few points, as a single step may be GPS noise.
+          let back = index;
+          while (back > 0 && points[back].distanceTo(tip) < ARROW_SIZE) back--;
+          const reach = points[back].distanceTo(tip);
+          if (!reach) continue;
+          const ahead = tip.subtract(points[back]).multiplyBy(ARROW_SIZE / reach);
+          const side = L.point(-ahead.y, ahead.x).multiplyBy(.55);
+          const base = tip.subtract(ahead.multiplyBy(.5));
+          arrows.push([base.add(ahead), base.add(side), base.subtract(side)].map((corner) => map.layerPointToLatLng(corner)));
+        }
+        walked = (walked + length) % ARROW_SPACING;
+      });
+    }
+    if (arrows.length) L.polygon(arrows.map((arrow) => [arrow]), { renderer, pane: ROUTE_PANE, interactive: false, smoothFactor: 0, color: "#ffd500", weight: 1.5, fillColor: "#111", fillOpacity: 1 }).addTo(arrowLayer);
+  }
+
   function drawStops(): void {
     stopLayer.clearLayers();
     // The pencil must be able to start right at a stop.
@@ -162,10 +201,10 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
     });
   }
 
-  function setNote(key?: string): void {
+  function setNote(key?: string, values: Record<string, string> = {}): void {
     const note = $(".hikr-ext-builder-route-note");
     note.hidden = !key;
-    note.textContent = key ? t(key) : "";
+    note.textContent = key ? t(key, values) : "";
   }
 
   const changedNote = $(".hikr-ext-builder-route-changed");
@@ -174,6 +213,7 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
     route = network && plan.stops.length > 1 ? planRoute(network, plan.stops, plan.roundTrip) : undefined;
     draftRoute = network && plan.draft ? planRoute(network, plan.draft, false) : undefined;
     drawRoute();
+    drawArrows();
     draftLayer.clearLayers();
     if (draftRoute) {
       drawPencil(draftRoute.legs, draftLayer);
@@ -190,6 +230,13 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
       const longer = (closing.route.length - (route?.length ?? 0)) / 1000;
       closeButton.textContent = `${t(plan.suggestion ? "builder_gap_other" : "builder_gap_close")} (${longer < 0 ? "−" : "+"}${Math.abs(longer).toFixed(1)} km)`;
     }
+    const walk = active ? findShorter() : undefined;
+    shorter = walk && { stops: walk, route: planRoute(network!, walk, false) };
+    $(".hikr-ext-builder-repeats").hidden = !shorter;
+    if (shorter) {
+      const saved = (route!.length - shorter.route.length) / 1000;
+      $("[data-route-walk]").textContent = t("builder_walk_shorter") + (saved >= .05 ? ` (−${saved.toFixed(1)} km)` : "");
+    }
     drawStops();
     tolerance.value = String(plan.tolerance);
     $("[data-route-tolerance-value]").textContent = `${plan.tolerance} m`;
@@ -203,13 +250,30 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
       : t("builder_route_no_tracks");
     // While editing, boxes of their own say the same with buttons to solve it.
     const open = active ? [] : [...(pieces > 1 ? [t("builder_route_pieces", { count: pieces })] : []), ...(plan.draft ? [t("builder_draft_left_out")] : [])];
-    $(".hikr-ext-builder-result").innerHTML = routeSummaryHtml(route, plan.stops.length, open);
+    $(".hikr-ext-builder-result").innerHTML = routeSummaryHtml(route, plan.stops.length, open, network && route ? repeatedLength(network, plan.stops, route, plan.roundTrip) : 0);
     $(".hikr-ext-builder-parts").innerHTML = routePartsHtml(route, sourceOf);
     intended ??= route;
     changedNote.hidden = !route || !intended || isSameWay(intended, route, plan.tolerance);
     // A finished route stays in sight with its download, without the tools to edit it.
     panel.hidden = !active && !route;
     panel.classList.toggle("is-compact", !active);
+  }
+
+  function findShorter(): RoutePlan["stops"] | undefined {
+    if (!network || !route || plan.roundTrip || plan.stops.length < 2) return undefined;
+    // Whoever comes back to the start wants to end there.
+    const isClosed = map.distance(plan.stops[0], plan.stops.at(-1)!) < CLOSED_DISTANCE;
+    return shortestWalk(network, plan, route) ?? (isClosed ? undefined : shortestWalk(network, plan, route, true));
+  }
+
+  /** Take over what was drawn or erased, in the order that repeats the least. */
+  function applyDrawing(next: Partial<RoutePlan> & Pick<RoutePlan, "stops">): void {
+    const roundTrip = next.roundTrip ?? plan.roundTrip;
+    const drawn = network && !roundTrip && next.stops.length > 1 ? planRoute(network, next.stops, false) : undefined;
+    const walk = drawn && shortestWalk(network!, { ...plan, stops: next.stops, roundTrip }, drawn);
+    change(walk ? { ...next, stops: walk, suggestion: undefined } : next);
+    const saved = walk && route ? (drawn!.length - route.length) / 1000 : 0;
+    if (saved >= .05) setNote("builder_walk_tidied", { length: saved.toFixed(1) });
   }
 
   function rebuild(): void {
@@ -299,7 +363,7 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
     const near = snap(point);
     if (!near) return setNote("builder_route_missed");
     const section = mode === "section" && pathFinder(network!).stretchAt(near);
-    if (section) return change({ stops: applySection(network!, plan, section) });
+    if (section) return applyDrawing({ stops: applySection(network!, plan, section) });
     const stop: Coordinates = { lat: near.coordinates.lat, lng: near.coordinates.lng };
     const last = plan.stops.at(-1);
     if (last?.lat === stop.lat && last.lng === stop.lng) return;
@@ -393,8 +457,8 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
       result = applyStroke(held, planRoute(network, held.stops, true), drawn, strokeReach());
     }
     const { stops, draft, replaced } = result;
-    change({ stops, draft });
-    if (replaced) setNote("builder_route_replaced");
+    applyDrawing({ stops, draft });
+    if (replaced && $(".hikr-ext-builder-route-note").hidden) setNote("builder_route_replaced");
     // Whoever has managed the first stroke needs the room more than the instructions.
     if (localStorage.getItem(GUIDE_KEY) === null) guide.open = false;
   }
@@ -411,8 +475,8 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
     const { draft } = plan;
     const rest = draft && erased.stops.length > 1 ? planRoute(network, erased.stops, erased.roundTrip) : undefined;
     // A detour whose junction is gone stays as a piece of its own.
-    if (draft && !isOnRoute(rest, draft[0], strokeReach())) change({ ...erased, stops: fromPieces([...piecesOf(erased.stops), draft]), draft: undefined, suggestion: undefined });
-    else change(erased);
+    if (draft && !isOnRoute(rest, draft[0], strokeReach())) applyDrawing({ ...erased, stops: fromPieces([...piecesOf(erased.stops), draft]), draft: undefined, suggestion: undefined });
+    else applyDrawing(erased);
   }
 
   function onEscape(event: KeyboardEvent): void {
@@ -483,14 +547,20 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
     const draft = (event.target as HTMLElement).closest<HTMLElement>("[data-route-draft]")?.dataset.routeDraft;
     const isClosing = closing && (event.target as HTMLElement).closest("[data-route-gap]");
     if (isClosing) change({ stops: closing!.stops });
+    const isShorter = shorter && !isClosing && (event.target as HTMLElement).closest("[data-route-walk]");
+    if (isShorter) change({ stops: shorter!.stops });
     if (draft) change({ ...(draft === "end" ? { roundTrip: false } : {}), stops: draft === "end" || draft === "return" ? finishDraft(plan, route, strokeReach(), draft) : plan.stops, draft: undefined });
     // The buttons are gone now, and the keys must still work.
-    if (draft || isClosing) map.getContainer().focus({ preventScroll: true });
+    if (draft || isClosing || isShorter) map.getContainer().focus({ preventScroll: true });
   });
 
-  const closeButton = $("[data-route-gap]");
-  for (const name of ["mouseenter", "focus"]) closeButton.addEventListener(name, () => { if (closing) showPreview(closing.route.legs); });
-  for (const name of ["mouseleave", "blur"]) closeButton.addEventListener(name, () => previewLayer.clearLayers());
+  for (const [selector, offer] of [["[data-route-gap]", () => closing], ["[data-route-walk]", () => shorter]] as const) {
+    for (const name of ["mouseenter", "focus"]) $(selector).addEventListener(name, () => {
+      const offered = offer();
+      if (offered) showPreview(offered.route.legs);
+    });
+    for (const name of ["mouseleave", "blur"]) $(selector).addEventListener(name, () => previewLayer.clearLayers());
+  }
   const guide = $<HTMLDetailsElement>(".hikr-ext-builder-guide");
   guide.open = localStorage.getItem(GUIDE_KEY) !== "closed";
   guide.addEventListener("toggle", () => {
@@ -509,6 +579,7 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
   tolerance.addEventListener("input", () => { $("[data-route-tolerance-value]").textContent = `${tolerance.value} m`; });
   tolerance.addEventListener("change", () => change({ tolerance: Number(tolerance.value) }));
   roundTrip.addEventListener("change", () => change({ roundTrip: roundTrip.checked }));
+  map.on("moveend", drawArrows);
   map.on("unload", () => {
     cancelAnimationFrame(frame);
     window.removeEventListener("keydown", onEscape, { capture: true });

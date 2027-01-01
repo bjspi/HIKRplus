@@ -100,6 +100,9 @@ function planHtml(): string {
       <button type="button" class="hikr-ext-btn" data-route-draft="end" title="${esc(t("builder_draft_end_hint"))}">${esc(t("builder_draft_end"))}</button>
       <button type="button" class="hikr-ext-btn" data-route-draft="discard">${esc(t("builder_draft_discard"))}</button>
     </div>
+    <div class="hikr-ext-builder-repeats" hidden>
+      <button type="button" class="hikr-ext-btn" data-route-walk title="${esc(t("builder_walk_hint"))}"></button>
+    </div>
     <div class="hikr-ext-builder-draft hikr-ext-builder-gap" role="status" hidden>
       <span>${esc(t("builder_gap"))}</span>
       <button type="button" class="hikr-ext-btn" data-route-gap></button>
@@ -128,7 +131,7 @@ const km = (metres: number) => `${(metres / 1000).toFixed(1)} km`;
 const distanceText = (metres: number) => metres < 1000 ? `${Math.round(metres)} m` : km(metres);
 
 /** Length, climb and everything the user should double-check. */
-export function routeSummaryHtml(route: PlannedRoute | undefined, stops: number, open: string[] = []): string {
+export function routeSummaryHtml(route: PlannedRoute | undefined, stops: number, open: string[] = [], repeated = 0): string {
   if (!route?.length) return `<p>${esc(t(stops ? "builder_route_next" : "builder_route_start"))}</p>`;
   const climb = route.ascent || route.descent ? ` · ↑ ${Math.round(route.ascent)} m · ↓ ${Math.round(route.descent)} m` : "";
   const gaps = route.parts.filter((part) => !part.source);
@@ -137,7 +140,7 @@ export function routeSummaryHtml(route: PlannedRoute | undefined, stops: number,
     ...(gaps.length ? [t("builder_route_gaps", { count: gaps.length, length: distanceText(gaps.reduce((sum, part) => sum + part.length, 0)) })] : []),
     ...(route.coarseLength > MIN_LISTED_PART ? [t("builder_route_coarse", { length: distanceText(route.coarseLength) })] : [])
   ];
-  return `<strong>${km(route.length)}${climb}</strong>${warnings.map((text) => `<p class="hikr-ext-builder-warning">⚠ ${esc(text)}</p>`).join("")}`;
+  return `<strong>${km(route.length)}${climb}</strong>${repeated >= MIN_LISTED_PART ? `<small>${esc(t("builder_walk_repeated", { length: distanceText(repeated) }))}</small>` : ""}${warnings.map((text) => `<p class="hikr-ext-builder-warning">⚠ ${esc(text)}</p>`).join("")}`;
 }
 
 /** The reports the route is made of, in walking order. */

@@ -1,10 +1,16 @@
 # Changelog
 
+## v0.2.33 (2027-01-01)
+
+- **Shortest walk:** After every pencil stroke and every use of the eraser, the route takes the shortest walk over everything drawn. Before, the order of the strokes could make it walk some paths twice without showing it.
+- What hangs together on the map is one piece now, also after erasing. Only real gaps count as gaps.
+- Arrows show the direction of the route. Below the distance you see how much of it is walked more than once. **Avoid repeated paths** fixes earlier routes.
+
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.33)
+
 ## v0.2.32 (2027-01-01)
 
 - The map of the route builder zooms in half steps, with the mouse wheel as well as with the buttons.
-
-[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.32)
 
 ## v0.2.31 (2027-01-01)
 
