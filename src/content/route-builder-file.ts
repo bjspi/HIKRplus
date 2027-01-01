@@ -1,5 +1,5 @@
 import { DIFFICULTY_FIELDS, normalizeDifficultyGrade, type TourDifficulties } from "../shared/difficulty";
-import type { Track, TrackPoint } from "../shared/geodata";
+import { trackLengthKm, type Track, type TrackPoint } from "../shared/geodata";
 import type { Coordinates, GeodataLink } from "../shared/types";
 import { isTourUrl, poiUrl } from "../shared/url";
 import type { GradeFilter, PoiReport } from "./poi-reports";
@@ -9,6 +9,9 @@ import { EMPTY_PLAN, MAX_TOLERANCE, MIN_TOLERANCE, type RoutePlan } from "./rout
 
 const FORMAT = "hikr-route-builder";
 const VERSION = 1;
+// Far beyond any real collection. A crafted file could otherwise freeze the page.
+const MAX_POINTS = 5_000_000;
+const MAX_LENGTH_KM = 50_000;
 
 export interface SharedReport extends PoiReport {
   color: string;
@@ -194,7 +197,15 @@ export function parseBuilderFile(text: string): SharedBuilder {
   }
   if (!places.size) throw new BuilderFileError("invalid");
   const known = new Set(places.keys());
-  const reports = new Map(array(file.reports).flatMap((entry) => readReport(entry, known)).map((report) => [report.url, report]));
+  const reports = new Map<string, SharedReport>();
+  for (const report of array(file.reports).flatMap((entry) => readReport(entry, known))) {
+    // Reports without a track are listed once per place.
+    const earlier = reports.get(report.url);
+    reports.set(report.url, { ...report, places: [...new Set([...earlier?.places ?? [], ...report.places])] });
+  }
+  const tracks = [...reports.values()].flatMap((report) => report.tracks);
+  const points = tracks.reduce((sum, track) => sum + track.points.length, 0);
+  if (points > MAX_POINTS || tracks.reduce((sum, track) => sum + trackLengthKm(track), 0) > MAX_LENGTH_KM) throw new BuilderFileError("invalid");
   const { layer, opacity } = object(file.map);
   return {
     places: [...places.values()], reports: [...reports.values()], filter: readFilter(file.filter),

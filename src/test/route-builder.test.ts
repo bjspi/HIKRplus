@@ -132,6 +132,13 @@ describe("reports through a place", () => {
   });
 });
 
+describe("report pages", () => {
+  it("finds the track although another link is broken", () => {
+    const doc = parseHtml('<a href="https://">kaputt</a><table id="geo_table"><tr><td><a href="https://f.hikr.org/files/gps1.gpx">1.gpx</a></td></tr></table>', "https://www.hikr.org/tour/post1.html");
+    expect(parseGeodataLinks(doc, "https://www.hikr.org/tour/post1.html").map((link) => link.url)).toEqual(["https://f.hikr.org/files/gps1.gpx"]);
+  });
+});
+
 describe("route builder file", () => {
   const place = "https://www.hikr.org/dir/M%C3%BCrlenloch_10494";
   const builder: SharedBuilder = {
@@ -161,7 +168,7 @@ describe("route builder file", () => {
     const [a, b, c] = [{ lat: 46, lng: 8 }, { lat: 46.1, lng: 8 }, { lat: 46.2, lng: 8 }];
     const url = builder.reports[0].url;
     const file = JSON.parse(serializeBuilder(builder, {
-      length: 300, ascent: 0, descent: 0,
+      length: 300, ascent: 0, descent: 0, coarseLength: 0, legs: [],
       parts: [{ source: url, sources: [url, "https://www.hikr.org/tour/post2.html"], points: [a, b], length: 150 }, { sources: [], points: [b, c], length: 150 }]
     }));
     expect(file.route.parts).toMatchObject([{ reports: [url, "https://www.hikr.org/tour/post2.html"], fromMetres: 0, toMetres: 150 }, { reports: [], fromMetres: 150, toMetres: 300 }]);
@@ -187,6 +194,16 @@ describe("route builder file", () => {
     expect(JSON.stringify(result)).not.toMatch(/evil|javascript|<img/);
     expect(result.reports[0].tracks[0].points).toHaveLength(2);
     expect(result.route).toEqual({ stops: [{ lat: 46, lng: 8 }], roundTrip: false, tolerance: 80 });
+  });
+
+  it("keeps every place of a report and rejects files of absurd size", () => {
+    const file = JSON.parse(serializeBuilder(builder));
+    const other = "https://www.hikr.org/dir/B_2";
+    file.places.push({ url: other, name: "B" });
+    file.reports.push({ ...file.reports[0], places: [other] });
+    expect(parseBuilderFile(JSON.stringify(file)).reports.map((report) => report.places)).toEqual([[place, other]]);
+    file.reports[0].tracks = file.reports[1].tracks = [{ points: Array.from({ length: 20 }, (_, i) => [0, i % 2 ? 90 : -90]) }];
+    expect(() => parseBuilderFile(JSON.stringify(file))).toThrow(/invalid/);
   });
 
   it("rejects other files and newer versions", () => {

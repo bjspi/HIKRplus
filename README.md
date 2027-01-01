@@ -142,10 +142,10 @@ Open a waypoint page (`hikr.org/dir/…`) and click **Routen-Builder** in the pa
 - Use the checkboxes, **Hide all** and the bin to choose which tracks appear. Deleted tracks can be restored.
 - To combine several waypoints, open the route builder on another waypoint page and choose **Add**. You can also start over there or just open what you have.
 - Everything is saved automatically. The panel button opens the route builder from any HIKR page and shows how many waypoints it holds. **Delete all** empties it.
-- Click **Build a route** to combine sections of different tracks. Tracks on the same path are merged into one line, drawn thicker where several reports share it. The **Same path** slider sets how close together they must be.
-- Click a path to start and keep clicking to extend the route along the tracks. Drag a stop to move it, click it to remove it, or use **Shift + click** to insert one in between. **Round trip** returns to the start, on a different path if possible. Dashed parts are straight lines without a track.
+- Click **Build a route** to combine sections of different tracks. Tracks on the same path are merged into one line, drawn thicker where several reports share it. Each section uses the most detailed recording. Roughly recorded parts are dashed and only used when there is no better path. The **Merge nearby tracks** slider sets how close together tracks must be.
+- Click a path to start and keep clicking to extend the route along the tracks. Drag a stop to move it, click it to remove it, or use **Shift + click** to insert one in between. **Round trip** returns to the start, on a different path if possible. Red dashed parts are straight lines without a track; their total length is shown as a warning.
 - **Save GPX** downloads the finished route. It follows the tracks that are currently shown, so hiding one can change it. Check every route yourself before you go: recorded tracks can be inaccurate or outdated.
-- **Export** saves the whole view as a JSON file: waypoints, reports with their full text, tracks, your route, filter, map choice and what is hidden. Someone else can open it with **Import** in their route builder. API keys are not included.
+- **Export project** saves the whole view as a JSON file: waypoints, reports with their full text, tracks, your route, filter, map choice and what is hidden. Someone else can open it with **Import project** in their route builder. API keys are not included.
 - Loaded tracks stay in the local database. **Clear cache** in the options removes them.
 
 ### Maps and waypoints

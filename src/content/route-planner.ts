@@ -4,8 +4,9 @@ import { escapeHtml as esc } from "../shared/html";
 import { t } from "../shared/i18n";
 import { buildNetwork, nearestPosition, planRoute, sectionAt, type Network, type PlannedRoute } from "../shared/track-network";
 import type { Coordinates } from "../shared/types";
-import { routeResultHtml } from "./route-builder-view";
-import { insertStop, type RoutePlan } from "./route-plan";
+import type { PoiReport } from "./poi-reports";
+import { routePartsHtml, routeSummaryHtml } from "./route-builder-view";
+import { insertStop, isSameWay, reverseStops, type RoutePlan } from "./route-plan";
 
 /** How close to a path the pointer must be, in pixels. */
 const SNAP_PIXELS = 24;
@@ -13,9 +14,7 @@ const SNAP_PIXELS = 24;
 const MAX_NAMES = 6;
 const ROUTE_PANE = "hikr-ext-route";
 
-export interface PlannerSource {
-  url: string;
-  title: string;
+export interface PlannerSource extends PoiReport {
   color: string;
   tracks: Track[];
 }
@@ -39,9 +38,13 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
   let plan = initial;
   let active = false;
   let sources: PlannerSource[] = [];
+  /** A retry replaces the tracks of a report that stays the same otherwise. */
+  let tracksSeen: Track[][] = [];
   let network: Network | undefined;
   let networkKey = "";
   let route: PlannedRoute | undefined;
+  /** The route as the user last saw it after an edit, to notice when hiding a track changes it. */
+  let intended: PlannedRoute | undefined;
   const history: RoutePlan[] = [];
 
   const pane = map.createPane(ROUTE_PANE);
@@ -64,8 +67,9 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
   function snap(point: L.LatLng): ReturnType<typeof nearestPosition> {
     const near = network && nearestPosition(network, point);
     if (!near) return undefined;
-    const pixels = map.latLngToContainerPoint(near.coordinates).distanceTo(map.latLngToContainerPoint(point));
-    return pixels <= SNAP_PIXELS ? near : undefined;
+    // Measured to the line, whose next recorded point may be far away at a high zoom.
+    const metresPerPixel = 40_075_016 * Math.cos(point.lat * Math.PI / 180) / 2 ** (map.getZoom() + 8);
+    return near.distance <= SNAP_PIXELS * metresPerPixel ? near : undefined;
   }
 
   function drawNetwork(): void {
@@ -76,10 +80,11 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
     const sections = [...network.sections].sort((a, b) => a.sources.length - b.sources.length).map((section) => ({
       points: network!.lines[section.line].points.slice(section.from, section.to + 1),
       color: sourceOf(section.sources[0])?.color ?? "#111",
-      weight: 3 + Math.min(section.sources.length - 1, 3) * 1.5
+      weight: 3 + Math.min(section.sources.length - 1, 3) * 1.5,
+      dashArray: section.coarse ? "6 9" : undefined
     }));
     for (const { points, weight } of sections) L.polyline(points, { ...style, color: "#fff", weight: weight + 3, opacity: .85 }).addTo(networkLayer);
-    for (const { points, weight, color } of sections) L.polyline(points, { ...style, color, weight }).addTo(networkLayer);
+    for (const { points, weight, color, dashArray } of sections) L.polyline(points, { ...style, color, weight, dashArray }).addTo(networkLayer);
   }
 
   function drawRoute(): void {
@@ -89,7 +94,9 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
     L.polyline(follow, { ...style, color: "#111", weight: 9 }).addTo(routeLayer);
     L.polyline(follow, { ...style, color: "#ffd500", weight: 5 }).addTo(routeLayer);
     for (const part of route?.parts ?? []) {
-      if (!part.source) L.polyline(part.points, { ...style, color: "#111", weight: 3, dashArray: "4 8" }).addTo(routeLayer);
+      if (part.source) continue;
+      L.polyline(part.points, { ...style, color: "#fff", weight: 8 }).addTo(routeLayer);
+      L.polyline(part.points, { ...style, color: "#e6003c", weight: 4, dashArray: "4 9" }).addTo(routeLayer);
     }
   }
 
@@ -106,11 +113,17 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
         hideSnap();
         const near = snap(marker.getLatLng());
         if (near) change({ stops: plan.stops.map((entry, i) => i === index ? near.coordinates : entry) });
-        else marker.setLatLng(stop);
+        else {
+          marker.setLatLng(stop);
+          missedNote.hidden = false;
+        }
       });
       marker.addTo(stopLayer);
     });
   }
+
+  const missedNote = $(".hikr-ext-builder-route-note");
+  const changedNote = $(".hikr-ext-builder-route-changed");
 
   function render(): void {
     route = network && plan.stops.length > 1 ? planRoute(network, plan.stops, plan.roundTrip) : undefined;
@@ -126,25 +139,34 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
     $(".hikr-ext-builder-merged").textContent = network?.lines.length
       ? t("builder_route_merged", { tracks: (network.trackLength / 1000).toFixed(1), paths: (network.length / 1000).toFixed(1) })
       : t("builder_route_no_tracks");
-    $(".hikr-ext-builder-result").innerHTML = routeResultHtml(route, plan.stops.length, sourceOf);
+    $(".hikr-ext-builder-result").innerHTML = routeSummaryHtml(route, plan.stops.length);
+    $(".hikr-ext-builder-parts").innerHTML = routePartsHtml(route, sourceOf);
+    intended ??= route;
+    changedNote.hidden = !route || !intended || isSameWay(intended, route, plan.tolerance);
+    // A finished route stays in sight with its download, without the tools to edit it.
+    panel.hidden = !active && !route;
+    panel.classList.toggle("is-compact", !active);
   }
 
   function rebuild(): void {
     // Merging is only worth it while something on the map depends on it.
-    if (!active && !plan.stops.length) return render();
-    const key = [plan.tolerance, ...sources.map((source) => source.url)].join("\n");
-    if (key !== networkKey) {
-      networkKey = key;
-      network = buildNetwork(sources.map(({ url, tracks }) => ({ id: url, tracks })), plan.tolerance);
-      drawNetwork();
+    if (active || plan.stops.length) {
+      const key = [plan.tolerance, ...sources.map((source) => source.url)].join("\n");
+      if (key !== networkKey) {
+        networkKey = key;
+        network = buildNetwork(sources.map(({ url, tracks }) => ({ id: url, tracks })), plan.tolerance);
+        drawNetwork();
+        hideSnap();
+      }
     }
     render();
   }
 
-  function change(next: Partial<RoutePlan>): void {
-    history.push(plan);
+  function change(next: Partial<RoutePlan>, isUndo = false): void {
+    if (!isUndo) history.push(plan);
     plan = { ...plan, ...next };
-    $(".hikr-ext-builder-route-note").hidden = true;
+    intended = undefined;
+    missedNote.hidden = true;
     rebuild();
     onChange();
   }
@@ -160,28 +182,39 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
       .openTooltip();
   }
 
+  let frame = 0;
   function hideSnap(): void {
+    // A pending move would bring the dot back after the pointer has left.
+    cancelAnimationFrame(frame);
     map.getContainer().classList.remove("is-snapped");
     snapDot.remove();
   }
 
-  let frame = 0;
   function onMove(event: L.LeafletMouseEvent): void {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => { if (active) showSnap(event.latlng); });
   }
 
-  function onClick(event: L.LeafletMouseEvent): void {
-    const near = snap(event.latlng);
-    const note = $(".hikr-ext-builder-route-note");
-    note.hidden = Boolean(near);
+  function addStop(point: L.LatLng, between: boolean): void {
+    const near = snap(point);
+    missedNote.hidden = Boolean(near);
     if (!near) return;
     const stop: Coordinates = { lat: near.coordinates.lat, lng: near.coordinates.lng };
     const last = plan.stops.at(-1);
     if (last?.lat === stop.lat && last.lng === stop.lng) return;
-    change({ stops: event.originalEvent.shiftKey ? insertStop(plan.stops, stop, plan.roundTrip) : [...plan.stops, stop] });
+    change({ stops: between ? insertStop(network!, plan, stop) : [...plan.stops, stop] });
   }
 
+  const onClick = (event: L.LeafletMouseEvent) => addStop(event.latlng, event.originalEvent.shiftKey);
+
+  // Without a mouse, the arrow keys move the map below the cross in its middle.
+  function onKey(event: KeyboardEvent): void {
+    if (!active || event.key !== "Enter" || event.target !== map.getContainer()) return;
+    event.preventDefault();
+    addStop(map.getCenter(), event.shiftKey);
+  }
+
+  map.getContainer().addEventListener("keydown", onKey);
   tolerance.addEventListener("input", () => { $("[data-route-tolerance-value]").textContent = `${tolerance.value} m`; });
   tolerance.addEventListener("change", () => change({ tolerance: Number(tolerance.value) }));
   roundTrip.addEventListener("change", () => change({ roundTrip: roundTrip.checked }));
@@ -191,12 +224,16 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
     get active() { return active; },
     get plan() { return plan; },
     update(next) {
+      const isSame = next.length === sources.length && next.every((source, index) => source === sources[index] && source.tracks === tracksSeen[index]);
+      if (isSame && networkKey) return;
+      if (!isSame) networkKey = "";
       sources = next;
+      tracksSeen = next.map((source) => source.tracks);
       rebuild();
     },
     setActive(next) {
       active = next;
-      panel.hidden = !active;
+      missedNote.hidden = true;
       map.getContainer().classList.toggle("is-planning", active);
       // Two quick stops must not zoom the map.
       map.doubleClickZoom[active ? "disable" : "enable"]();
@@ -212,17 +249,15 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
     },
     setPlan(next) {
       history.length = 0;
+      intended = undefined;
       plan = next;
       networkKey = "";
     },
     undo() {
       const previous = history.pop();
-      if (!previous) return;
-      plan = previous;
-      rebuild();
-      onChange();
+      if (previous) change(previous, true);
     },
-    reverse: () => change({ stops: [...plan.stops].reverse() }),
+    reverse: () => { if (network) change({ stops: reverseStops(network, plan) }); },
     clear: () => change({ stops: [] }),
     result: () => route && { route, sources: usedSources() }
   };

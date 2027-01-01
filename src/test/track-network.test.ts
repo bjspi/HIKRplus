@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { insertStop, routeGpx } from "../content/route-plan";
+import { insertStop, isSameWay, reverseStops, routeGpx } from "../content/route-plan";
 import { parseGeodata, type TrackPoint } from "../shared/geodata";
 import { parseHtml, parseReportText } from "../shared/parser";
 import { buildNetwork, mergeParts, nearestPosition, planRoute, sectionAt } from "../shared/track-network";
@@ -85,14 +85,134 @@ describe("planRoute", () => {
   });
 });
 
+// Cases found in a review of v0.2.23.
+describe("network details", () => {
+  const plan = (sources: Parameters<typeof buildNetwork>[0], stops: [number, number][], roundTrip = false, tolerance = 30) =>
+    planRoute(buildNetwork(sources, tolerance), stops.map(([x, y]) => at(x, y)), roundTrip);
+  const near = (value: number, expected: number, margin: number) => expect(Math.abs(value - expected), `${value} instead of ${expected}`).toBeLessThan(margin);
+
+  it("keeps a short stretch that connects two paths", () => {
+    const route = plan([source("A", [0, 0], [1000, 0]), source("B", [1100, 0], [1100, 1000]), source("C", [900, 0], [1100, 0], [1100, 100])], [[0, 0], [1100, 1000]]);
+    expect(route.parts.every((part) => part.source)).toBe(true);
+    near(route.length, 2100, 40);
+  });
+
+  it("does not cut switchbacks short", () => {
+    const bends = source("E", [0, 0], [150, 10], [0, 20], [150, 30], [0, 40], [150, 50]);
+    near(plan([bends], [[0, 0], [150, 50]]).length, 752, 15);
+    // A second recording of the same path must not open shortcuts either.
+    const again = source("F", [0, 3], [150, 13], [0, 23], [150, 33], [0, 43], [150, 53]);
+    near(plan([bends, again], [[0, 0], [150, 50]]).length, 752, 40);
+  });
+
+  it("includes the step between two lines in length and points", () => {
+    const route = plan([source("A", [0, 0], [500, 0]), source("B", [0, 25], [0, 500])], [[0, 0], [0, 500]], true);
+    near(route.length, 1000, 3);
+    expect(route.parts[0].points[0].lat).toBeCloseTo(at(0, 0).lat, 6);
+  });
+
+  it("finds crossings that are finer than the tolerance", () => {
+    const route = plan([source("A", [-497.5, 0], [497.5, 0]), source("B", [0, -497.5], [0, 497.5])], [[-497.5, 0], [0, 497.5]], false, 10);
+    near(route.length, 995, 20);
+    expect(route.parts.every((part) => part.source)).toBe(true);
+  });
+
+  it("closes small loops", () => {
+    near(plan([source("A", [0, 0], [50, 0], [50, 50], [0, 50], [0, 0])], [[0, 0], [0, 50]], true).length, 200, 5);
+  });
+
+  it("prefers a much longer way back over the same way", () => {
+    near(plan([source("A", [0, 0], [1000, 0]), source("B", [0, 0], [0, 2000], [1000, 2000], [1000, 0])], [[0, 0], [1000, 0]], true).length, 6000, 60);
+  });
+
+  it("does not count the elevation offset between two recordings of one report", () => {
+    const report = { id: "A", tracks: [{ points: [at(0, 0, 500), at(1000, 0, 500)] }, { points: [at(1000, 0, 1300), at(2000, 0, 1300)] }] };
+    const route = planRoute(buildNetwork([report], 30), [at(0, 0), at(2000, 0)], false);
+    expect([route.ascent, route.descent]).toEqual([0, 0]);
+    near(route.length, 2000, 5);
+  });
+
+  it("names a source only where it runs along", () => {
+    const network = buildNetwork([A, source("B", [1000, 0], [2000, 0])], 30);
+    expect(network.sections.map((section) => section.sources)).toEqual([["A"], ["A", "B"], ["A"]]);
+  });
+
+  it("measures correctly when the places are far apart", () => {
+    const north = { id: "N", tracks: [{ points: [{ lat: 60, lng: 8 }, { lat: 60, lng: 8 + 1000 * METRE / Math.cos(Math.PI / 3) }] }] };
+    const route = planRoute(buildNetwork([A, north], 30), north.tracks[0].points, false);
+    near(route.length, 1000, 2);
+  });
+});
+
+describe("level of detail", () => {
+  /** A winding path, recorded every few metres. */
+  const winding = (step: number, from = 0, to = 4000): [number, number][] =>
+    Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => [from + i * step, 12 * Math.sin((from + i * step) / 40)]);
+
+  it("draws the track with the most points, not the longest one", () => {
+    const rough = source("rough", ...winding(70, 0, 4200));
+    const fine = source("fine", ...winding(5));
+    const network = buildNetwork([rough, fine], 30);
+    expect(sectionAt(network, nearestPosition(network, at(2000, 0))!)!.sources).toEqual(["fine", "rough"]);
+  });
+
+  it("decides section by section when only a part of a track is coarse", () => {
+    const mixed = source("mixed", ...winding(4, 0, 2000), [3000, 0], [4000, 0], [5000, 0]);
+    const plain = source("plain", ...winding(14, 1000, 4000));
+    const network = buildNetwork([mixed, plain], 30);
+    const sourcesAt = (x: number) => sectionAt(network, nearestPosition(network, at(x, 0))!)!;
+    expect(sourcesAt(500).sources[0]).toBe("mixed");
+    expect(sourcesAt(3000).sources[0]).toBe("plain");
+    expect(sourcesAt(4600)).toMatchObject({ coarse: true, sources: ["mixed"] });
+    const route = planRoute(network, [at(0, 0), at(5000, 0)], false);
+    expect(route.parts.every((part) => part.source)).toBe(true);
+    expect(Math.abs(route.coarseLength - 1000)).toBeLessThan(80);
+  });
+
+  it("avoids a coarse line when a detailed path exists", () => {
+    const coarse = source("coarse", [0, 0], [2000, 0]);
+    const fine = source("fine", ...Array.from({ length: 251 }, (_, i): [number, number] => [i * 8, 400 * Math.sin(i / 250 * Math.PI)]));
+    expect(mergeParts(planRoute(buildNetwork([coarse, fine], 30), [at(0, 0), at(2000, 0)], false).parts).map((part) => part.source)).toEqual(["fine"]);
+  });
+});
+
 describe("route plan", () => {
-  it("inserts a stop where the detour is smallest", () => {
-    const [a, b, c] = [at(0, 0), at(1000, 0), at(1000, 1000)];
-    const between = at(500, 50);
-    expect(insertStop([a, b, c], between, false)).toEqual([a, between, b, c]);
-    const back = at(480, 520);
-    expect(insertStop([a, b, c], back, true)).toEqual([a, b, c, back]);
-    expect(insertStop([a], b, false)).toEqual([a, b]);
+  const detour = source("W", [0, 0], [0, 700], [800, 700], [800, 0], [1000, 0], [1000, 1000]);
+
+  it("inserts a stop into the leg it lies on", () => {
+    const network = buildNetwork([detour], 30);
+    const plan = { stops: [at(0, 0), at(1000, 0), at(1000, 1000)], roundTrip: false, tolerance: 30 };
+    const stop = nearestPosition(network, at(800, 700))!.coordinates;
+    const stops = insertStop(network, plan, stop);
+    expect(stops.indexOf(stop)).toBe(1);
+    expect(Math.abs(planRoute(network, stops, false).length - 3400)).toBeLessThan(10);
+  });
+
+  const loop = buildNetwork([source("A", [0, 0], [1000, 0]), source("B", [0, 0], [0, 200], [1000, 200], [1000, 0])], 30);
+  const round = { stops: [at(0, 0), at(1000, 0)], roundTrip: true, tolerance: 30 };
+
+  it("keeps the direction of a round trip when a stop is added to the way back", () => {
+    const stop = nearestPosition(loop, at(500, 200))!.coordinates;
+    expect(insertStop(loop, round, stop).indexOf(stop)).toBe(2);
+  });
+
+  it("walks a round trip the other way and keeps its start", () => {
+    const sourcesOf = (stops: typeof round.stops) => mergeParts(planRoute(loop, stops, true).parts).map((part) => part.source);
+    expect(sourcesOf(round.stops)).toEqual(["A", "B"]);
+    const once = reverseStops(loop, round);
+    expect(once[0]).toEqual(round.stops[0]);
+    expect(sourcesOf(once)).toEqual(["B", "A"]);
+    const twice = reverseStops(loop, { ...round, stops: once });
+    expect(sourcesOf(twice)).toEqual(["A", "B"]);
+    expect(reverseStops(loop, { ...round, stops: twice })).toHaveLength(3);
+    expect(reverseStops(loop, { ...round, roundTrip: false })).toEqual([...round.stops].reverse());
+  });
+
+  it("notices a different way of the same length but not another track on the same way", () => {
+    const stops = [at(0, 0), at(3000, 0)];
+    const plan = (...sources: Parameters<typeof buildNetwork>[0]) => planRoute(buildNetwork(sources, 30), stops, false);
+    expect(isSameWay(plan(A), plan(source("C", [0, 12], [3000, 12])), 30)).toBe(true);
+    expect(isSameWay(plan(A), plan(source("C", [0, 85], [3000, 85])), 30)).toBe(false);
   });
 
   it("writes one continuous GPX track that can be read again", () => {

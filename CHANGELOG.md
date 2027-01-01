@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.2.24 (2027-01-01)
+
+### New
+
+- Where several tracks share a path, the route builder now uses the most detailed recording, section by section. Tracks with only a few points are marked in the list, drawn dashed and avoided when a better path exists.
+- Gaps without a track and roughly recorded parts are shown as a warning below the route length. A note appears when hiding a track changes the route.
+- Length, climb and **Save GPX** stay visible after you finish building. Routes can also be built with the keyboard: arrow keys move the map, **Enter** sets a stop, **Ctrl + Z** undoes.
+- Clearer texts, larger icons, and a second confirmation before anything is deleted.
+
+### Fixed
+
+- Short connecting tracks no longer disappear when tracks are merged, switchbacks are no longer cut short, and every crossing is found. Steps between two tracks count towards the length.
+- Reversing a round trip keeps its start, and new stops go into the part of the route you clicked.
+- Closing the builder while tracks are loading no longer forgets the remaining ones. Two open tabs no longer overwrite each other. Error pages no longer clear your selection.
+- Large collections with many crossings are merged several times faster.
+
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.24)
+
 ## v0.2.23 (2027-01-01)
 
 ### New
@@ -8,8 +26,6 @@
 - Tracks that run along the same path are merged into one. A slider sets how close together they must be.
 - Save the finished route as a GPX file. It links to the reports used.
 - The JSON export also contains the route, the full text of every report with a loaded track, and which reports describe each part of the route.
-
-[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.23)
 
 ## v0.2.22 (2027-01-01)
 

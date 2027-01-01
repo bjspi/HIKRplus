@@ -48,6 +48,8 @@ export async function loadPoiReports(
   while (url && !visited.has(url) && !isCancelled()) {
     visited.add(url);
     const doc = new DOMParser().parseFromString(await fetchHikrPage(url), "text/html");
+    // An error or login page is not an empty list.
+    if (!mainListingCards(doc).length && !doc.querySelector("h1.title")) throw new Error(`Unexpected page: ${url}`);
     for (const report of parsePoiReports(doc, url)) reports.set(report.url, report);
     onProgress([...reports.values()]);
     url = nextPage(doc, url);

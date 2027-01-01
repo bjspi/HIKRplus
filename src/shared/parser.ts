@@ -124,7 +124,13 @@ export function parseGeodataLinks(documentRef: Document, url: string): GeodataLi
     const href = anchor.getAttribute("href");
     if (!href) continue;
     const label = (anchor.textContent ?? "").trim().replace(/\s+/g, " ");
-    const absolute = absoluteUrl(href, url);
+    let absolute: string;
+    try {
+      absolute = absoluteUrl(href, url);
+    } catch {
+      // One broken link in a report must not hide its tracks.
+      continue;
+    }
     if (!isRealGeodataLink(absolute, label)) continue;
     links.push({
       url: absolute,

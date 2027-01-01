@@ -1,5 +1,5 @@
 import { escapeHtml as esc } from "../shared/html";
-import type { PlannedRoute } from "../shared/track-network";
+import { planRoute, type Network, type PlannedRoute } from "../shared/track-network";
 import type { Coordinates } from "../shared/types";
 
 export const MIN_TOLERANCE = 10;
@@ -15,17 +15,44 @@ export interface RoutePlan {
 
 export const EMPTY_PLAN: RoutePlan = { stops: [], roundTrip: false, tolerance: 30 };
 
-/** Put a stop between the two neighbours where it causes the smallest detour. */
-export function insertStop(stops: Coordinates[], stop: Coordinates, roundTrip: boolean): Coordinates[] {
-  const scale = Math.cos(stop.lat * Math.PI / 180);
-  const gap = (a: Coordinates, b: Coordinates) => Math.hypot(a.lat - b.lat, (a.lng - b.lng) * scale);
-  let best = { index: stops.length, detour: Infinity };
-  for (let index = 1; index < stops.length + (roundTrip ? 1 : 0); index++) {
-    const [from, to] = [stops[index - 1], stops[index % stops.length]];
-    const detour = gap(from, stop) + gap(stop, to) - gap(from, to);
-    if (detour < best.detour) best = { index, detour };
-  }
-  return [...stops.slice(0, best.index), stop, ...stops.slice(best.index)];
+function metres(a: Coordinates, b: Coordinates): number {
+  return Math.hypot(a.lat - b.lat, (a.lng - b.lng) * Math.cos(a.lat * Math.PI / 180)) * 111_195;
+}
+
+function passes(points: Coordinates[], place: Coordinates, reach: number): boolean {
+  return points.some((point) => metres(point, place) <= reach);
+}
+
+/** Whether both routes lead along the same paths, no matter which track draws them. */
+export function isSameWay(a: PlannedRoute, b: PlannedRoute, reach: number): boolean {
+  if (Math.abs(a.length - b.length) > 50 + a.length / 50) return false;
+  const [from, to] = [a.legs.flat(), b.legs.flat()];
+  const step = Math.ceil(to.length / 50);
+  return to.every((point, index) => index % step > 0 || passes(from, point, 2 * reach));
+}
+
+/** Insert a stop into the leg it lies on, otherwise where the route stays shortest. */
+export function insertStop(network: Network, plan: RoutePlan, stop: Coordinates): Coordinates[] {
+  const { stops, roundTrip } = plan;
+  const insert = (index: number) => [...stops.slice(0, index), stop, ...stops.slice(index)];
+  if (stops.length < 2) return insert(stops.length);
+  const leg = planRoute(network, stops, roundTrip).legs.findIndex((points) => passes(points, stop, 1));
+  if (leg >= 0) return insert(leg + 1);
+  const choices = Array.from({ length: roundTrip ? stops.length : stops.length - 1 }, (_, index) => insert(index + 1));
+  const lengths = choices.map((choice) => planRoute(network, choice, roundTrip).length);
+  return choices[lengths.indexOf(Math.min(...lengths))];
+}
+
+/** Walk the route the other way round. A round trip keeps its start. */
+export function reverseStops(network: Network, plan: RoutePlan): Coordinates[] {
+  const { stops, roundTrip, tolerance } = plan;
+  if (!roundTrip || stops.length < 2) return [...stops].reverse();
+  const reversed = [stops[0], ...stops.slice(1).reverse()];
+  const wayBack = planRoute(network, stops, true).legs.at(-1)!;
+  const middle = wayBack[Math.floor(wayBack.length / 2)];
+  // The former way back is now the way out. It needs a stop of its own if another way is shorter.
+  if (passes(planRoute(network, reversed, true).legs[0], middle, tolerance)) return reversed;
+  return [reversed[0], { lat: middle.lat, lng: middle.lng }, ...reversed.slice(1)];
 }
 
 export interface RouteSource {
