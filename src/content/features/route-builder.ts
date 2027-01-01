@@ -10,8 +10,8 @@ import type { FeatureContext, HikrFeature } from "../feature-types";
 import { isOnSwissMap, mapyLayer, osmLayer, swisstopoLayer } from "../map-layers";
 import { loadPoiReports, matchesGrades, type GradeFilter, type PoiReport } from "../poi-reports";
 import { BuilderFileError, parseBuilderFile, serializeBuilder, type SharedBuilder } from "../route-builder-file";
-import { filterHtml, gradeText, placesHtml, readFilter, reportLink, rowHtml, shellHtml } from "../route-builder-view";
-import { clearCollection, readCollection, saveCollection, type BuilderPlace } from "../route-collection";
+import { filterHtml, gradeText, placesHtml, readFilter, reportLink, rowHtml, shellHtml, startDialogHtml } from "../route-builder-view";
+import { clearCollection, COLLECTION_KEY, readCollection, saveCollection, type BuilderPlace, type RouteCollection } from "../route-collection";
 import { ENRICH_CONCURRENCY, loadTour } from "../tour-data";
 import { loadWaypoint } from "../waypoints";
 
@@ -109,15 +109,48 @@ function placeName(url: string): string {
   return decodeURIComponent(url.split("/dir/")[1]).replace(/_\d+$/, "").replace(/_/g, " ");
 }
 
-/** The panel button shows how many places are waiting in the collection. */
+/** The panel button shows how many places the builder holds. */
 export function builderButtonLabel(): string {
   const count = readCollection().places.length;
   return t("panel_btn_builder") + (count ? ` (${count})` : "");
 }
 
-function openBuilder(context: FeatureContext, currentUrl: string): void {
-  if (activeBuilder) return;
+type StartChoice = "add" | "fresh" | "open" | "cancel";
+
+function askHowToStart(context: FeatureContext, name: string, count: number): Promise<StartChoice> {
+  const dialog = document.createElement("div");
+  dialog.className = "hikr-ext-builder-start";
+  dialog.innerHTML = startDialogHtml(name, count);
+  context.root.append(dialog);
+  dialog.querySelector<HTMLElement>('[data-builder-start="add"]')!.focus();
+  return new Promise((resolve) => {
+    const finish = (choice: StartChoice) => {
+      dialog.remove();
+      resolve(choice);
+    };
+    dialog.addEventListener("keydown", (event) => { if (event.key === "Escape") finish("cancel"); });
+    dialog.addEventListener("click", (event) => {
+      const choice = (event.target as HTMLElement).closest<HTMLElement>("[data-builder-start]")?.dataset.builderStart;
+      if (choice) finish(choice as StartChoice);
+    });
+  });
+}
+
+async function startBuilder(context: FeatureContext): Promise<void> {
+  if (activeBuilder || context.root.querySelector(".hikr-ext-builder-start")) return;
   const saved = readCollection();
+  const url = poiUrl(context.page.url);
+  const isNew = url !== undefined && !saved.places.some((place) => place.url === url);
+  const choice = isNew && saved.places.length ? await askHowToStart(context, placeName(url), saved.places.length) : "add";
+  if (choice === "cancel") return;
+  if (choice === "fresh") clearCollection();
+  const collection = readCollection();
+  if (isNew && choice !== "open") collection.places = [...collection.places, { url, name: placeName(url) }];
+  openBuilder(context, collection, isNew && choice === "open" ? undefined : url);
+}
+
+function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl: string | undefined): void {
+  const focusUrl = currentUrl ?? saved.places[0]?.url;
   const mapyKey = context.settings.provider.apiKeys.mapy;
   const layers: [LayerId, string][] = [["swisstopo", "swisstopo"], ...(mapyKey ? [["mapy", "Mapy Outdoor"] as [LayerId, string]] : []), ["osm", "OpenStreetMap"]];
   const overlay = document.createElement("section");
@@ -226,6 +259,24 @@ function openBuilder(context: FeatureContext, currentUrl: string): void {
     report.row.innerHTML = rowHtml(report, { ready: state === "ready", shown, lengthKm, note });
   }
 
+  // Every change is kept right away, so the builder can be closed at any time.
+  function store(): void {
+    // Until every list is read, earlier choices for the missing reports must survive.
+    const incomplete = searching || places.some((place) => place.failed);
+    const urls = (earlier: string[], matches: (report: BuilderReport) => boolean) => [
+      ...all().filter(matches).map((report) => report.url),
+      ...(incomplete ? earlier.filter((url) => !reports.has(url)) : [])
+    ];
+    const stored = saveCollection({
+      places: places.map(({ url, name }) => ({ url, name })),
+      filter,
+      removed: urls(saved.removed, (report) => report.removed),
+      hidden: urls(saved.hidden, (report) => !report.shown),
+      loaded: urls(saved.loaded, (report) => report.state === "ready" || report.state === "loading")
+    });
+    if (!stored) devWarn("builder", "collection not stored");
+  }
+
   function refresh(): void {
     for (const report of all()) {
       report.row.hidden = !isListed(report);
@@ -238,7 +289,8 @@ function openBuilder(context: FeatureContext, currentUrl: string): void {
     load.hidden = !loading && !count;
     load.disabled = loading;
     load.classList.toggle("hikr-ext-btn-loading", loading);
-    for (const name of ["import", "export"]) action(name).disabled = searching || loading;
+    action("import").disabled = searching || loading;
+    action("export").disabled = searching || loading || !places.length;
     const anyVisible = all().some(isVisible);
     action("fit").disabled = !anyVisible;
     action("toggle").disabled = !all().some((report) => report.state === "ready" && isListed(report));
@@ -247,8 +299,9 @@ function openBuilder(context: FeatureContext, currentUrl: string): void {
     const removedBox = $(".hikr-ext-builder-removed");
     removedBox.hidden = !removed;
     removedBox.querySelector("span")!.textContent = t("builder_removed", { count: removed });
-    if (!loading) {
-      setStatus(reports.size ? t("builder_result", { shown: all().filter(isVisible).length, total: reports.size - removed }) : t("builder_no_tracks"));
+    store();
+    if (!loading && !searching) {
+      setStatus(!places.length ? t("builder_empty") : reports.size ? t("builder_result", { shown: all().filter(isVisible).length, total: reports.size - removed }) : t("builder_no_tracks"));
     }
   }
 
@@ -446,15 +499,13 @@ function openBuilder(context: FeatureContext, currentUrl: string): void {
   }
 
   let asker: HTMLElement | undefined;
-  function ask(from: "close" | "clear" | "import"): void {
+  function ask(from: "clear" | "import"): void {
     asker = action(from);
     $("#hikr-ext-builder-question").textContent = from === "import"
       ? t("builder_import_question", { places: imported!.places.map((place) => place.name).join(", "), count: imported!.reports.filter((report) => report.tracks.length).length })
-      : t(from === "close" ? "builder_close_question" : "builder_clear_question");
-    action("remember").hidden = from !== "close";
+      : t("builder_clear_question");
     action("discard").hidden = from === "import";
     action("apply-import").hidden = from !== "import";
-    action("discard").classList.toggle("hikr-ext-builder-primary", from === "clear");
     confirm.hidden = false;
     action("stay").focus();
   }
@@ -464,32 +515,17 @@ function openBuilder(context: FeatureContext, currentUrl: string): void {
     asker?.focus();
   }
 
-  function rememberAndClose(): void {
-    const urls = (matches: (report: BuilderReport) => boolean) => all().filter(matches).map((report) => report.url);
-    const stored = saveCollection({
-      places: places.map(({ url, name }) => ({ url, name })),
-      filter,
-      removed: urls((report) => report.removed),
-      hidden: urls((report) => !report.shown),
-      loaded: urls((report) => report.state === "ready" || report.state === "loading")
-    });
-    if (stored) return close();
-    stay();
-    setStatus(t("builder_remember_failed"));
-  }
-
   const actions: Record<string, () => void> = {
     load: () => void load(pending()),
     fit: fitAll,
     toggle: () => setAllShown(!all().some(isVisible)),
     restore: restoreRemoved,
-    close: () => ask("close"),
+    close,
     clear: () => ask("clear"),
     stay,
     export: exportView,
     import: () => $("input[type=file]").click(),
     "apply-import": applyImport,
-    remember: rememberAndClose,
     discard() {
       clearCollection();
       close();
@@ -536,7 +572,7 @@ function openBuilder(context: FeatureContext, currentUrl: string): void {
     if (waypoint?.name) place.name = waypoint.name.replace(/\s+/g, " ");
     renderPlaces();
     const coordinates = waypoint?.coordinates;
-    if (place.url === currentUrl && !baseLayer) {
+    if (place.url === focusUrl && !baseLayer) {
       showPreferredLayer(localStorage.getItem(LAYER_KEY), coordinates);
       // Leaflet ignores a zoom while another one is animating, and cached tracks can
       // be ready to fit right away.
@@ -547,8 +583,9 @@ function openBuilder(context: FeatureContext, currentUrl: string): void {
 
   async function start(): Promise<void> {
     places = saved.places.map(toPlace);
-    if (!places.some((place) => place.url === currentUrl)) places.push(toPlace({ url: currentUrl, name: placeName(currentUrl) }));
+    if (!places.length) showPreferredLayer(localStorage.getItem(LAYER_KEY), map.getCenter());
     renderPlaces();
+    store();
     for (const place of places) void locatePlace(place);
 
     let found = 0;
@@ -587,10 +624,16 @@ function openBuilder(context: FeatureContext, currentUrl: string): void {
 export const routeBuilderFeature: HikrFeature = {
   id: "routeBuilder",
   title: "Route Builder",
-  matchesPage: (page) => page.isTopFrame && Boolean(poiUrl(page.url)),
+  matchesPage: (page) => page.isTopFrame,
   run(context) {
     document.addEventListener("click", (event) => {
-      if ((event.target as HTMLElement).closest('[data-hikr-action="route-builder"]')) openBuilder(context, poiUrl(context.page.url)!);
+      if ((event.target as HTMLElement).closest('[data-hikr-action="route-builder"]')) void startBuilder(context);
+    });
+    // Another tab may have added or removed places.
+    window.addEventListener("storage", (event) => {
+      if (event.key !== null && event.key !== COLLECTION_KEY) return;
+      const button = context.root.querySelector<HTMLElement>('[data-hikr-action="route-builder"]');
+      if (button) button.textContent = builderButtonLabel();
     });
   }
 };

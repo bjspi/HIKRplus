@@ -1,13 +1,13 @@
 import type { GradeFilter } from "./poi-reports";
 
-const COLLECTION_KEY = "hikr.ext.routeBuilder.collection";
+export const COLLECTION_KEY = "hikr.ext.routeBuilder.collection";
 
 export interface BuilderPlace {
   url: string;
   name: string;
 }
 
-/** What "remember and close" keeps, so that another place can be added later. */
+/** The state of the route builder. It survives closing and leaving the page. */
 export interface RouteCollection {
   places: BuilderPlace[];
   filter: GradeFilter;

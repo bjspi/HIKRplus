@@ -1,14 +1,19 @@
 # Changelog
 
+## v0.2.22 (2027-01-01)
+
+- The route builder saves every change automatically and opens from any HIKR page with the panel.
+- On a new waypoint page it asks whether to add the waypoint, start over or just open the saved content.
+
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.22)
+
 ## v0.2.21 (2027-01-01)
 
 - Export the route builder as a JSON file and pass it on. **Import** opens the same waypoints, tracks, filter and selection in another browser. API keys are never part of the file.
 
-[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.21)
-
 ## v0.2.20 (2027-01-01)
 
-- Combine several waypoints in the route builder: choose **Remember and close**, then open it on another waypoint page. **Delete all** empties the collection.
+- Combine several waypoints in the route builder by opening it on another waypoint page. **Delete all** empties the collection.
 - Delete single tracks from the list, restore them, or show and hide all tracks at once.
 - The base map and its opacity are now at the top of the sidebar.
 

@@ -53,11 +53,18 @@ export function shellHtml(layers: [string, string][], opacity: number, minOpacit
       <div role="alertdialog" aria-modal="true" aria-labelledby="hikr-ext-builder-question">
         <p id="hikr-ext-builder-question"></p>
         <button type="button" class="hikr-ext-btn" data-builder="stay">${esc(t("builder_close_cancel"))}</button>
-        <button type="button" class="hikr-ext-btn" data-builder="discard">${esc(t("builder_clear"))}</button>
-        <button type="button" class="hikr-ext-btn hikr-ext-builder-primary" data-builder="remember">${esc(t("builder_remember"))}</button>
+        <button type="button" class="hikr-ext-btn hikr-ext-builder-primary" data-builder="discard">${esc(t("builder_clear"))}</button>
         <button type="button" class="hikr-ext-btn hikr-ext-builder-primary" data-builder="apply-import">${esc(t("builder_import"))}</button>
       </div>
     </div>`;
+}
+
+export function startDialogHtml(name: string, count: number): string {
+  const choices = [["add", "builder_start_add"], ["fresh", "builder_start_fresh"], ["open", "builder_start_open"], ["cancel", "builder_start_cancel"]];
+  return `<div role="alertdialog" aria-modal="true" aria-labelledby="hikr-ext-builder-start-question">
+    <p id="hikr-ext-builder-start-question">${esc(t("builder_start_question", { name, count }))}</p>
+    ${choices.map(([choice, label]) => `<button type="button" class="hikr-ext-btn${choice === "add" ? " hikr-ext-builder-primary" : ""}" data-builder-start="${choice}">${esc(t(label))}</button>`).join("")}
+  </div>`;
 }
 
 export function placesHtml(places: (BuilderPlace & { failed: boolean })[]): string {
@@ -65,7 +72,7 @@ export function placesHtml(places: (BuilderPlace & { failed: boolean })[]): stri
     <ul>${places.map((place) => `<li>
       <a href="${esc(place.url)}/" target="_blank" rel="noopener noreferrer">${esc(place.name)}</a>
       ${place.failed ? `<small class="hikr-ext-builder-note">${esc(t("builder_place_failed"))}</small>` : ""}
-      ${places.length > 1 ? `<button type="button" data-builder-place="${esc(place.url)}" aria-label="${esc(t("builder_remove_place", { name: place.name }))}" title="${esc(t("builder_remove_place", { name: place.name }))}">✕</button>` : ""}
+      <button type="button" data-builder-place="${esc(place.url)}" aria-label="${esc(t("builder_remove_place", { name: place.name }))}" title="${esc(t("builder_remove_place", { name: place.name }))}">✕</button>
     </li>`).join("")}</ul>
     <small>${esc(t("builder_places_hint"))}</small>`;
 }

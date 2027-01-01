@@ -140,7 +140,8 @@ Open a waypoint page (`hikr.org/dir/…`) and click **Routen-Builder** in the pa
 - Choose swisstopo, OpenStreetMap or, with a Mapy.com key, Mapy Outdoor as the base map. The slider below it fades the map so that tracks stand out. HikrPlus remembers both choices.
 - Hover over a report or a line to highlight the track. Click a line for details and the original file.
 - Use the checkboxes, **Hide all** and the bin to choose which tracks appear. Deleted tracks can be restored.
-- To combine several waypoints, close the route builder with **Remember and close** and open it on another waypoint page. The panel button shows how many waypoints are remembered. **Delete all** empties the collection.
+- To combine several waypoints, open the route builder on another waypoint page and choose **Add**. You can also start over there or just open what you have.
+- Everything is saved automatically. The panel button opens the route builder from any HIKR page and shows how many waypoints it holds. **Delete all** empties it.
 - **Export** saves the whole view as a JSON file: waypoints, reports, tracks, filter, map choice and what is hidden. Someone else can open it with **Import** in their route builder. API keys are not included.
 - Loaded tracks stay in the local database. **Clear cache** in the options removes them.
 
