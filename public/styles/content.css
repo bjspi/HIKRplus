@@ -1939,6 +1939,8 @@ html.hikr-ext-builder-open { overflow: hidden !important; }
 .leaflet-hikr-ext-route-pane > svg path { pointer-events: none; }
 /* Parts of Leaflet's own stylesheet that the other maps do without. */
 .hikr-ext-builder .leaflet-tile { max-width: none; width: 256px; height: 256px; margin: 0; padding: 0; border: 0; }
+/* Otherwise fine lines show between the tiles at zoom levels in between. */
+.hikr-ext-builder .leaflet-tile { mix-blend-mode: plus-lighter; }
 .hikr-ext-builder .leaflet-zoom-animated { transform-origin: 0 0; }
 .hikr-ext-builder .leaflet-zoom-anim .leaflet-zoom-animated { transition: transform .25s cubic-bezier(0, 0, .25, 1); }
 .hikr-ext-builder .leaflet-zoom-anim .leaflet-tile, .hikr-ext-builder .leaflet-pan-anim .leaflet-tile { transition: none; }

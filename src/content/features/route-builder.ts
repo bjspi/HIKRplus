@@ -244,7 +244,9 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
   // Until everything is loaded again, the earlier view and tools are kept.
   let isRestoring = true;
 
-  const map = L.map($(".hikr-ext-builder-map"), { renderer: L.canvas({ tolerance: 8 }) }).setView(lastView ?? [46.9, 8.3], lastView?.zoom ?? 9);
+  // A whole level doubles the scale, which is too much for one notch of the mouse wheel.
+  const zoomSteps = { zoomSnap: .25, zoomDelta: .5, wheelPxPerZoomLevel: 120 };
+  const map = L.map($(".hikr-ext-builder-map"), { renderer: L.canvas({ tolerance: 8 }), ...zoomSteps }).setView(lastView ?? [46.9, 8.3], lastView?.zoom ?? 9);
   map.on("moveend", storeWork);
   const resized = new ResizeObserver(() => map.invalidateSize());
   resized.observe(map.getContainer());

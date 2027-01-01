@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.32 (2027-01-01)
+
+- The map of the route builder zooms in half steps, with the mouse wheel as well as with the buttons.
+
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.32)
+
 ## v0.2.31 (2027-01-01)
 
 ### New
@@ -18,8 +24,6 @@
 - Drawing and erasing stay fast with many tracks and long routes.
 - gpx.studio counts as opened only when all files have arrived.
 - The space bar no longer gets stuck after switching windows.
-
-[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.31)
 
 ## v0.2.30 (2027-01-01)
 
