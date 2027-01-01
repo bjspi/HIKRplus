@@ -141,10 +141,11 @@ Open a waypoint page (`hikr.org/dir/…`) and click **Routen-Builder** in the pa
 - Hover over a report or a line to highlight the track. Click a line for details and the original file.
 - Use the checkboxes, **Hide all** and the bin to choose which tracks appear. Deleted tracks can be restored.
 - To combine several waypoints, open the route builder on another waypoint page and choose **Add**. You can also start over there or just open what you have.
-- Everything is saved automatically, and the builder stays open when you reload the page (`#builder` in the address). The panel button opens the route builder from any HIKR page and shows how many waypoints it holds. **Delete all** empties it.
+- Everything is saved automatically, and the builder stays open when you reload the page (`#builder` in the address), with the same map view, tool and undo steps. The panel button opens the route builder from any HIKR page and shows how many waypoints it holds. **Delete all** empties it.
 - Click **Build a route** to combine sections of different tracks. Tracks on the same path are merged into one line, drawn thicker where several reports share it. Each section uses the most detailed recording. Roughly recorded parts are dashed and only used when there is no better path. The **Merge nearby tracks** slider sets how close together tracks must be.
-- Three tools build the route:
-  - **Pencil:** hold the mouse button and roughly follow a path. The line snaps to it, and the next stroke continues it. To reroute, start on the route, follow the other path and end on the route again. A click extends the route to that place. Drag beside the paths or hold the space bar to move the map. **Esc** cancels a stroke.
+- Four tools build the route:
+  - **Pencil:** hold the mouse button and roughly follow a path. The line snaps to it, and the next stroke continues it. To reroute, start on the route, follow the other path and end on the route again. You may pause in between: until the detour is complete, the route stays as it was. A click extends the route to that place. Drag beside the paths or hold the space bar to move the map. **Esc** cancels a stroke.
+  - **Eraser:** drag over the piece to remove, or hold **Alt** with the pencil. At an end the route gets shorter, a side trip disappears, and in the middle the route takes the next best path.
   - **Section:** click to add the whole piece up to the next junction.
   - **Points:** click a path to extend the route, drag a stop to move it, click it to remove it, or use **Shift + click** to insert one in between.
 - **Round trip** returns to the start, on a different path if possible. Red dashed parts are straight lines without a track; their total length is shown as a warning.

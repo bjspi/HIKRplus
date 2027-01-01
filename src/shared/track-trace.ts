@@ -24,6 +24,31 @@ function metres(a: Coordinates, b: Coordinates): number {
   return Math.hypot(a.lat - b.lat, (a.lng - b.lng) * Math.cos(a.lat * Math.PI / 180)) * 111_195;
 }
 
+/** The fewest stops whose shortest connection leads through all positions in order. */
+export function fewestStops(network: Network, chain: Position[]): Coordinates[] {
+  const finder = pathFinder(network);
+  const stops = [chain[0]];
+  let anchor = 0;
+  while (anchor < chain.length - 1) {
+    const direct = finder.search(chain[anchor], chain.slice(anchor + 1));
+    let next = anchor + 1;
+    let walked = 0;
+    for (let index = anchor + 1; index < chain.length; index++) {
+      const [way] = finder.search(chain[index - 1], [chain[index]]);
+      walked += way?.cost ?? 0;
+      // Another way is shorter, so the route needs a stop before it.
+      if (!way || (direct[index - anchor - 1]?.cost ?? 0) < walked - 2) break;
+      next = index;
+    }
+    stops.push(chain[next]);
+    anchor = next;
+  }
+  return stops.map(({ line, index }) => {
+    const { lat, lng } = network.lines[line].points[index];
+    return { lat, lng };
+  });
+}
+
 /** Whether the second step may lead back along the first one. At a link between two lines
  *  only the length of the side trip tells. */
 function turnsBack(arrival: Step, departure: Step): boolean {
@@ -112,23 +137,6 @@ export class Trace {
       choice = this.samples[index].previous[choice];
     }
     const chain = this.withoutSlips(places.filter(({ line, index }, at) => line !== places[at - 1]?.line || index !== places[at - 1].index));
-    const finder = pathFinder(this.network);
-    const stops = [chain[0]];
-    let anchor = 0;
-    while (anchor < chain.length - 1) {
-      const direct = finder.search(chain[anchor], chain.slice(anchor + 1));
-      let next = anchor + 1;
-      let walked = 0;
-      for (let index = anchor + 1; index < chain.length; index++) {
-        const [way] = finder.search(chain[index - 1], [chain[index]]);
-        walked += way?.cost ?? 0;
-        // Another way is shorter, so the route needs a stop before it.
-        if (!way || (direct[index - anchor - 1]?.cost ?? 0) < walked - 2) break;
-        next = index;
-      }
-      stops.push(chain[next]);
-      anchor = next;
-    }
-    return stops.map(({ coordinates }) => ({ lat: coordinates.lat, lng: coordinates.lng }));
+    return fewestStops(this.network, chain);
   }
 }

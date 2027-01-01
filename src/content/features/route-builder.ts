@@ -14,7 +14,7 @@ import { BuilderFileError, parseBuilderFile, serializeBuilder, type SharedBuilde
 import { filterHtml, gradeText, placesHtml, readFilter, reportLink, rowHtml, shellHtml, startDialogHtml } from "../route-builder-view";
 import { routeGpx, tracksGpx } from "../route-plan";
 import { createRoutePlanner } from "../route-planner";
-import { clearCollection, COLLECTION_KEY, readCollection, saveCollection, type BuilderPlace, type RouteCollection } from "../route-collection";
+import { clearCollection, COLLECTION_KEY, readCollection, readWork, saveCollection, saveWork, type BuilderPlace, type RouteCollection } from "../route-collection";
 import { ENRICH_CONCURRENCY, loadTour } from "../tour-data";
 import { loadWaypoint } from "../waypoints";
 
@@ -238,7 +238,14 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
   for (const element of covered) element.setAttribute("inert", "");
   action("close").focus();
 
-  const map = L.map($(".hikr-ext-builder-map"), { renderer: L.canvas({ tolerance: 8 }) }).setView([46.9, 8.3], 9);
+  const placeKey = (list: BuilderPlace[]) => list.map((place) => place.url).sort().join("\n");
+  const work = readWork();
+  const lastView = work.places === placeKey(saved.places) ? work.view : undefined;
+  // Until everything is loaded again, the earlier view and tools are kept.
+  let isRestoring = true;
+
+  const map = L.map($(".hikr-ext-builder-map"), { renderer: L.canvas({ tolerance: 8 }) }).setView(lastView ?? [46.9, 8.3], lastView?.zoom ?? 9);
+  map.on("moveend", storeWork);
   const resized = new ResizeObserver(() => map.invalidateSize());
   resized.observe(map.getContainer());
 
@@ -287,7 +294,7 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
   /** Files are on their way to gpx.studio. */
   let isSending = false;
 
-  const planner = createRoutePlanner(map, $(".hikr-ext-builder-plan"), saved.route, store);
+  const planner = createRoutePlanner(map, $(".hikr-ext-builder-plan"), saved.route, work.history, store);
 
   function highlight(report: BuilderReport, active: boolean): void {
     report.row.classList.toggle("is-active", active);
@@ -350,6 +357,13 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
       route: planner.plan
     });
     $(".hikr-ext-builder-unsaved").hidden = stored;
+    storeWork();
+  }
+
+  function storeWork(): void {
+    if (outdated || isRestoring || isClosed()) return;
+    const { lat, lng } = map.getCenter();
+    saveWork({ places: placeKey(places), view: { lat, lng, zoom: map.getZoom() }, isBuilding: planner.active, history: planner.history });
   }
 
   function refresh(): void {
@@ -435,7 +449,7 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
     if (isClosed()) return;
     loading = false;
     refresh();
-    fitAll();
+    if (!isRestoring || !lastView) fitAll();
   }
 
   function addReport(report: PoiReport, place: ActivePlace): BuilderReport {
@@ -757,7 +771,7 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
       showPreferredLayer(localStorage.getItem(LAYER_KEY), coordinates);
       // Leaflet ignores a zoom while another one is animating, and cached tracks can
       // be ready to fit right away.
-      if (coordinates && !all().some(isVisible)) map.setView(coordinates, 13, { animate: false });
+      if (coordinates && !lastView && !all().some(isVisible)) map.setView(coordinates, 13, { animate: false });
     }
     if (coordinates && places.includes(place)) addMarker(place, coordinates);
   }
@@ -797,6 +811,10 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
     const known = open.filter((report) => saved.loaded.includes(report.url));
     const fresh = open.filter((report) => !known.includes(report));
     await load(fresh.length <= AUTO_LOAD_LIMIT ? open : known);
+    if (isClosed()) return;
+    isRestoring = false;
+    if (work.isBuilding && !planner.active && !action("plan").disabled) planner.setActive(true);
+    refresh();
   }
 
   void start();

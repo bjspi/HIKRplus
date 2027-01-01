@@ -547,6 +547,8 @@ interface Way {
 interface SearchOptions {
   /** Stretches per line that were walked before and should be avoided. */
   used?: Map<number, [from: number, to: number][]>;
+  /** How much longer those stretches count. */
+  factor?: number;
   /** Count the plain length, without avoiding coarse lines. */
   plain?: boolean;
   limit?: number;
@@ -603,14 +605,14 @@ export class PathFinder {
   }
 
   /** The cheapest way from one place to each target, undefined where none leads there. */
-  search(start: Position, targets: Position[], { used, plain, limit = Infinity }: SearchOptions = {}): (Way | undefined)[] {
+  search(start: Position, targets: Position[], { used, factor = REUSE_FACTOR, plain, limit = Infinity }: SearchOptions = {}): (Way | undefined)[] {
     const { lines } = this.network;
     const price = ({ from, to, length, section }: Step): number => {
       if (!section || plain) return length;
       const [low, high] = [Math.min(from.index, to.index), Math.max(from.index, to.index)];
       const { at } = lines[section.line];
       const walked = (used?.get(section.line) ?? []).reduce((sum, [a, b]) => sum + Math.max(0, at[Math.min(high, b)] - at[Math.max(low, a)]), 0);
-      return (length + Math.min(length, walked) * (REUSE_FACTOR - 1)) * (section.coarse ? COARSE_FACTOR : 1);
+      return (length + Math.min(length, walked) * (factor - 1)) * (section.coarse ? COARSE_FACTOR : 1);
     };
     const move = (section: Section, from: number, to: number): Step => ({
       from: { line: section.line, index: from }, to: { line: section.line, index: to }, section,

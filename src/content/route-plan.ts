@@ -17,11 +17,13 @@ export interface RoutePlan {
   roundTrip: boolean;
   /** Tracks closer together than this many metres count as the same path. */
   tolerance: number;
+  /** A detour that has not come back to the route yet. Until then the route stays as it was. */
+  draft?: RouteStop[];
 }
 
 export const EMPTY_PLAN: RoutePlan = { stops: [], roundTrip: false, tolerance: 30 };
 
-function metres(a: Coordinates, b: Coordinates): number {
+export function metres(a: Coordinates, b: Coordinates): number {
   return Math.hypot(a.lat - b.lat, (a.lng - b.lng) * Math.cos(a.lat * Math.PI / 180)) * 111_195;
 }
 
@@ -61,54 +63,99 @@ export function reverseStops(network: Network, plan: RoutePlan): RouteStop[] {
   return [reversed[0], { lat: middle.lat, lng: middle.lng, via: true }, ...reversed.slice(1)];
 }
 
-/** Where a place lies on the route: in which leg and how far from the start. */
-function locate(route: PlannedRoute | undefined, place: Coordinates, reach: number): { leg: number; at: number } | undefined {
-  let best: { leg: number; at: number; gap: number } | undefined;
+interface Visit {
+  leg: number;
+  /** Metres from the start of the route. */
+  at: number;
+}
+
+/** Every time the route comes past a place. */
+function visits(route: PlannedRoute | undefined, place: Coordinates, reach: number): Visit[] {
+  const found: (Visit & { gap: number })[] = [];
+  let isNear = false;
   let at = 0;
   route?.legs.forEach((points, leg) => points.forEach((point, index) => {
     if (index) at += metres(points[index - 1], point);
     const gap = metres(point, place);
-    if (gap <= reach && gap < (best?.gap ?? Infinity)) best = { leg, at, gap };
+    if (gap > reach) {
+      isNear = false;
+      return;
+    }
+    if (!isNear) found.push({ leg, at, gap });
+    else if (gap < found.at(-1)!.gap) found[found.length - 1] = { leg, at, gap };
+    isNear = true;
   }));
-  return best;
+  return found;
 }
 
 export interface StrokeResult {
   stops: RouteStop[];
+  draft?: RouteStop[];
   /** Part of the earlier route was given up. */
   replaced: boolean;
 }
 
-/** Add a pencil stroke to the route. From an end of the route it goes on there, between two
- *  places of the route it moves the part in between, and from the middle it starts anew there.
+const asVia = (stops: Coordinates[]): RouteStop[] => stops.map(({ lat, lng }) => ({ lat, lng, via: true }));
+
+/** Join lists of stops without repeating the place where they meet. */
+function join(...lists: RouteStop[][]): RouteStop[] {
+  return lists.reduce((all, list) => {
+    const isSame = all.length > 0 && list.length > 0 && metres(all.at(-1)!, list[0]) < 1;
+    if (!isSame) return [...all, ...list];
+    // A numbered stop counts more than one that only leads the way.
+    return all.at(-1)!.via ? [...all.slice(0, -1), ...list] : [...all, ...list.slice(1)];
+  }, []);
+}
+
+/** Add a pencil stroke to the route. From an end of the route it goes on there, and between two
+ *  places of the route it moves the part in between. A stroke that leaves the route without
+ *  coming back stays a draft, which the next strokes continue.
  *  reach: how close to the route a stroke counts as touching it, in metres. */
 export function applyStroke(plan: RoutePlan, route: PlannedRoute | undefined, drawn: Coordinates[], reach: number): StrokeResult {
-  const { stops } = plan;
-  const via = drawn.slice(1, -1).map((stop) => ({ ...stop, via: true }));
+  const { stops, draft, roundTrip } = plan;
   const [start, end] = [drawn[0], drawn.at(-1)!];
-  const asVia = (stop: Coordinates, neighbour: Coordinates | undefined) => neighbour && metres(stop, neighbour) < 1 ? [] : [{ ...stop, via: true }];
-  if (!stops.length) return { stops: [start, ...via, end], replaced: false };
-  const [first, last] = [stops[0], stops.at(-1)!];
   const touches = (a: Coordinates, b: Coordinates) => metres(a, b) <= reach;
+  const ends = (list: Coordinates[]): RouteStop[] => [list[0], ...asVia(list.slice(1, -1)), list.at(-1)!].map(({ lat, lng }, index) => ({ lat, lng, ...(index && index < list.length - 1 ? { via: true } : {}) }));
 
-  if (touches(start, last)) return { stops: [...stops, ...via, end], replaced: false };
-  const [from, to] = [locate(route, start, reach), locate(route, end, reach)];
-  if (from && to && Math.abs(from.at - to.at) > reach) {
-    if (from.at > to.at) return applyStroke(plan, route, [...drawn].reverse(), reach);
-    const [head, tail] = [stops.slice(0, from.leg + 1), stops.slice(to.leg + 1)];
-    return { stops: [...head, ...asVia(start, head.at(-1)), ...via, ...asVia(end, tail[0]), ...tail], replaced: true };
+  if (draft?.length) {
+    const rest = { ...plan, draft: undefined };
+    if (touches(end, draft.at(-1)!) && !touches(start, draft.at(-1)!)) return applyStroke(rest, route, join(draft, [...drawn].reverse()), reach);
+    if (touches(start, draft.at(-1)!) || !visits(route, start, reach).length) return applyStroke(rest, route, join(draft, drawn), reach);
   }
-  if (touches(end, first)) return { stops: [start, ...via, ...stops], replaced: false };
-  if (touches(start, first)) return { stops: [end, ...via.reverse(), ...stops], replaced: false };
-  if (from) {
-    const head = stops.slice(0, from.leg + 1);
-    return { stops: [...head, ...asVia(start, head.at(-1)), ...via, end], replaced: true };
+  if (!stops.length) return { stops: ends(drawn), replaced: false };
+  const [first, last] = [stops[0], stops.at(-1)!];
+  if (touches(start, last)) return { stops: join(stops, [...asVia(drawn.slice(0, -1)), ends(drawn).at(-1)!]), replaced: false };
+
+  const [leaving, arriving] = [visits(route, start, reach), visits(route, end, reach)];
+  // Where the route comes past several times, as little as possible is replaced.
+  const [pair] = leaving.flatMap((from) => arriving.map((to) => ({ from, to, length: Math.abs(from.at - to.at) })))
+    .filter(({ length }) => length > reach).sort((a, b) => a.length - b.length);
+  if (pair) {
+    const isForward = pair.from.at < pair.to.at;
+    const [from, to] = isForward ? [pair.from, pair.to] : [pair.to, pair.from];
+    const way = asVia(isForward ? drawn : [...drawn].reverse());
+    const total = route!.length;
+    const isCircle = roundTrip || (stops.length > 2 && touches(first, last));
+    if (isCircle && pair.length > total / 2) {
+      // On a circle the shorter side is replaced, even if the start lies on it.
+      const { lat, lng } = way[0];
+      const begin = { lat, lng };
+      return { stops: join([begin], stops.slice(from.leg + 1, to.leg + 1), [...way].reverse().slice(0, -1), roundTrip ? [] : [begin]), replaced: true };
+    }
+    return { stops: join(stops.slice(0, from.leg + 1), way, stops.slice(to.leg + 1)), replaced: true };
   }
-  if (to) {
-    const tail = stops.slice(to.leg + 1);
-    return { stops: [start, ...via, ...asVia(end, tail[0]), ...tail], replaced: true };
-  }
-  return { stops: [...stops, { ...start, via: true }, ...via, end], replaced: false };
+  if (touches(end, first)) return { stops: join([...ends(drawn).slice(0, -1), ...asVia([end])], stops), replaced: false };
+  if (touches(start, first)) return { stops: join([ends(drawn).at(-1)!, ...asVia(drawn.slice(0, -1)).reverse()], stops), replaced: false };
+  if (leaving.length) return { stops, draft: ends(drawn), replaced: false };
+  if (arriving.length) return { stops, draft: ends([...drawn].reverse()), replaced: false };
+  return { stops: join(stops, [...asVia(drawn.slice(0, -1)), ends(drawn).at(-1)!]), replaced: false };
+}
+
+/** Go on along the draft and give up the rest of the route behind it. */
+export function followDraft(plan: RoutePlan, route: PlannedRoute | undefined, reach: number): RouteStop[] {
+  const { stops, draft = [] } = plan;
+  const leaves = visits(route, draft[0], reach).at(-1);
+  return join(stops.slice(0, leaves ? leaves.leg + 1 : stops.length), [...asVia(draft.slice(0, -1)), ...draft.slice(-1)]);
 }
 
 /** Add a whole section, in the direction that keeps the route shortest. */

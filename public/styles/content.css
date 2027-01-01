@@ -1922,9 +1922,14 @@ html.hikr-ext-builder-open { overflow: hidden !important; }
 .hikr-ext-builder-unsaved { color: var(--hikr-accent-strong); font-size: 12.5px; font-weight: 600; }
 .hikr-ext-builder-map.is-planning:focus-visible::after { content: ""; position: absolute; top: 50%; left: 50%; z-index: 700; width: 28px; height: 28px; margin: -14px 0 0 -14px; background: linear-gradient(#111, #111) center / 2px 100% no-repeat, linear-gradient(#111, #111) center / 100% 2px no-repeat; pointer-events: none; }
 .hikr-ext-builder-stop.is-via { border-width: 2px; background: #fff; }
-.hikr-ext-builder [data-route-mode] svg { margin-right: 3px; vertical-align: -2px; }
+.hikr-ext-builder-modes button { display: grid; flex: 1 1 0; justify-items: center; gap: 2px; height: auto; padding: 6px 2px 5px; font-size: 12px; line-height: 1.2; }
+.hikr-ext-builder-draft { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px; border-radius: 6px; background: var(--hikr-accent-pale); font-size: 12.5px; line-height: 1.4; }
+.hikr-ext-builder-draft[hidden] { display: none; }
+.hikr-ext-builder-draft span { grid-column: 1 / -1; }
+.hikr-ext-builder-draft .hikr-ext-btn { padding: 0 6px; white-space: nowrap; }
 .hikr-ext-builder-map.is-planning.is-snapped[data-route-mode="draw"].leaflet-grab { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M2 22l1.500-6L16 3.500 20.500 8 8 20.500z' fill='%23ffd500' stroke='%23111' stroke-width='1.800' stroke-linejoin='round'/%3E%3C/svg%3E") 2 22, crosshair; }
-.hikr-ext-builder-map.is-planning[data-route-mode="draw"]:not(.is-snapped).leaflet-grab, .hikr-ext-builder-map.is-planning.is-moving.leaflet-grab { cursor: grab; }
+.hikr-ext-builder-map.is-planning.is-snapped[data-route-mode="erase"].leaflet-grab, .hikr-ext-builder-map.is-planning.is-snapped.is-erasing[data-route-mode="draw"].leaflet-grab { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Ccircle cx='13' cy='13' r='11' fill='%23fff' fill-opacity='.5' stroke='%23e6003c' stroke-width='2'/%3E%3C/svg%3E") 13 13, crosshair; }
+.hikr-ext-builder-map.is-planning[data-route-mode="erase"]:not(.is-snapped).leaflet-grab, .hikr-ext-builder-map.is-planning[data-route-mode="draw"]:not(.is-snapped).leaflet-grab, .hikr-ext-builder-map.is-planning.is-moving.leaflet-grab { cursor: grab; }
 /* The finished route lies above the tracks but must not take their clicks. */
 .leaflet-hikr-ext-route-pane > svg path { pointer-events: none; }
 /* Parts of Leaflet's own stylesheet that the other maps do without. */

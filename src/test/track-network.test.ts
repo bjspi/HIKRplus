@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applySection, applyStroke, insertStop, isSameWay, reverseStops, routeGpx, tracksGpx, type RouteStop } from "../content/route-plan";
+import { Eraser, eraseRoute } from "../content/route-eraser";
+import { applySection, applyStroke, followDraft, insertStop, isSameWay, reverseStops, routeGpx, tracksGpx, type RouteStop } from "../content/route-plan";
 import { parseGeodata, type TrackPoint } from "../shared/geodata";
 import { parseHtml, parseReportText } from "../shared/parser";
 import { buildNetwork, mergeParts, nearestPosition, pathFinder, planRoute, sectionAt } from "../shared/track-network";
@@ -291,9 +292,36 @@ describe("pencil", () => {
       near(lengthOf(moved.stops), 3300, 90);
       expect(moved.stops.filter((stop) => !stop.via)).toHaveLength(3);
     }
-    const turned = applyStroke(plan(second.stops), route, draw([500, 0], [500, 500]), 60);
-    expect(turned.replaced).toBe(true);
-    near(lengthOf(turned.stops), 900, 60);
+  });
+
+  it("keeps the route until a detour comes back to it", () => {
+    const stops = draw([100, 0], [2600, 0]);
+    const route = planRoute(network, stops, false);
+    const open = applyStroke(plan(stops), route, draw([1000, 0], [1000, 300]), 60);
+    expect(open.stops).toBe(stops);
+    expect(open.draft).toHaveLength(2);
+    const longer = applyStroke({ ...plan(stops), draft: open.draft }, route, draw([1000, 300], [1000, 400], [1500, 400]), 60);
+    expect(longer.stops).toBe(stops);
+    // The last piece may also be drawn from the other side.
+    for (const stroke of [draw([1500, 400], [2000, 400], [2000, 0]), draw([2000, 0], [2000, 400], [1500, 400])]) {
+      const done = applyStroke({ ...plan(stops), draft: longer.draft }, route, stroke, 60);
+      expect(done.draft).toBeUndefined();
+      near(lengthOf(done.stops), 3300, 90);
+    }
+    near(lengthOf(followDraft({ ...plan(stops), draft: longer.draft }, route, 60)), 1800, 60);
+  });
+
+  it("moves the shorter side of a round trip and keeps the rest", () => {
+    // A round trip along the loop and back on the straight path, started on the straight path.
+    const circle = { stops: draw([1500, 0], [1000, 0], [1000, 400], [2000, 400], [2000, 0]), roundTrip: true, tolerance: 30 };
+    const wide = buildNetwork([A, source("L", [1000, 0], [1000, 400], [2000, 400], [2000, 0]), source("M", [1000, 0], [1000, -300], [2000, -300], [2000, 0])], 30);
+    const route = planRoute(wide, circle.stops, true);
+    near(route.length, 2800, 90);
+    const trace = new Trace(wide, 80);
+    for (const [x, y] of [[1000, 0], [1000, -100], [1000, -200], [1000, -300], ...Array.from({ length: 10 }, (_, index) => [1100 + index * 100, -300]), [2000, -200], [2000, -100], [2000, 0]]) trace.add(at(x, y), true);
+    const moved = applyStroke(circle, route, trace.stops(), 60);
+    expect(moved.draft).toBeUndefined();
+    near(planRoute(wide, moved.stops, true).length, 3400, 120);
   });
 
   it("extends the beginning of the route too", () => {
@@ -319,6 +347,61 @@ describe("pencil", () => {
     near(lengthOf(second), 2300, 60);
     const third = applySection(network, plan(second), sectionNear(500, 300));
     near(lengthOf(third), 2900, 60);
+  });
+});
+
+describe("eraser", () => {
+  const network = buildNetwork([A, source("L", [1000, 0], [1000, 400], [2000, 400], [2000, 0]), source("X", [500, -600], [500, 600])], 30);
+  const erase = (corners: [number, number][], from: [number, number], to: [number, number], roundTrip = false) => {
+    const stops: RouteStop[] = corners.map(([x, y]) => at(x, y));
+    const route = planRoute(network, stops, roundTrip);
+    const eraser = new Eraser(route, 30);
+    for (let step = 0; step <= 20; step++) eraser.add(at(from[0] + (to[0] - from[0]) * step / 20, from[1] + (to[1] - from[1]) * step / 20 + (step % 2) * 10));
+    const result = eraseRoute(network, { stops, roundTrip }, eraser);
+    return { ...result, length: planRoute(network, result.stops, result.roundTrip).length, before: stops };
+  };
+  const near = (value: number, expected: number, margin: number) => expect(Math.abs(value - expected), `${value} instead of ${expected}`).toBeLessThan(margin);
+
+  it("shortens the route at both ends", () => {
+    near(erase([[100, 0], [2600, 0]], [2200, 0], [2650, 0]).length, 2070, 40);
+    near(erase([[100, 0], [2600, 0]], [50, 0], [400, 0]).length, 2170, 40);
+    expect(erase([[100, 0], [900, 0]], [50, 0], [950, 0]).stops).toEqual([]);
+  });
+
+  it("removes a side trip and keeps the rest", () => {
+    for (const [from, to] of [[[500, 30], [500, 420]], [[500, 420], [500, 380]], [[500, 420], [500, 40]], [[500, 200], [500, 260]]] as [[number, number], [number, number]][]) {
+      const result = erase([[100, 0], [500, 400], [900, 0]], from, to);
+      expect(result.isBlocked).toBe(false);
+      near(result.length, 800 + 2 * Math.max(0, Math.min(from[1], to[1]) - 30), 70);
+      expect(result.stops[0]).toBe(result.before[0]);
+      expect(result.stops.at(-1)).toBe(result.before[2]);
+    }
+  });
+
+  it("takes the other way where a piece in the middle is erased", () => {
+    // Exactly the piece, only a part of it, and a little too much.
+    for (const [from, to] of [[1000, 2000], [1300, 1600], [940, 2060]]) {
+      const result = erase([[100, 0], [700, 0], [2600, 0]], [from, 0], [to, 0]);
+      expect(result.isBlocked).toBe(false);
+      near(result.length, 3300, 90);
+      expect(result.stops.filter((stop) => !stop.via)).toEqual(result.before);
+    }
+  });
+
+  it("goes back to the straight way when the detour is erased", () => {
+    near(erase([[100, 0], [1500, 400], [2600, 0]], [1100, 400], [1900, 400]).length, 2500, 60);
+  });
+
+  it("keeps a piece without an alternative", () => {
+    const result = erase([[100, 0], [2600, 0]], [2200, 0], [2400, 0]);
+    expect(result.isBlocked).toBe(true);
+    expect(result.stops).toEqual(result.before);
+  });
+
+  it("opens a round trip where its start is erased", () => {
+    const result = erase([[1500, 0], [1500, 400]], [1400, 0], [1600, 0], true);
+    expect(result.roundTrip).toBe(false);
+    near(result.length, 2540, 120);
   });
 });
 

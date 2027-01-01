@@ -66,7 +66,7 @@ export function serializeBuilder(builder: SharedBuilder, route?: PlannedRoute): 
     places: builder.places.map(({ url, name, coordinates }) => ({ url, name, coordinates })),
     filter: builder.filter,
     map: { layer: builder.layer, opacity: builder.opacity },
-    route: { ...builder.route, parts: routeParts(route) },
+    route: { ...builder.route, draft: undefined, parts: routeParts(route) },
     reports: builder.reports.map(({ url, title, date, author, grades, geodataCount, color, shown, removed, places, links, tracks, text }) => ({
       url, title, date, author, grades, geodataCount, color, shown, removed, places, links, text,
       tracks: tracks.map(({ name, points }) => ({ name, points: compact(points) }))

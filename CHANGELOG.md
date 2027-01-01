@@ -1,10 +1,22 @@
 # Changelog
 
+## v0.2.28 (2027-01-01)
+
+### New
+
+- **Eraser:** Drag over a piece of the route to remove it. At an end the route gets shorter, a side trip disappears, and in the middle the route takes the next best path. Everything else stays. Holding **Alt** turns the pencil into the eraser.
+- The builder continues where you left off after a reload: route building stays on, with the same map view, unfinished detour and undo steps.
+
+### Fixed
+
+- The pencil no longer drops the rest of the route when a detour is drawn in several strokes. The detour stays open and the route complete until you reach the route again.
+- On a round trip, a detour replaces the shorter side and keeps the rest.
+
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.28)
+
 ## v0.2.27 (2027-01-01)
 
 - **Open in gpx.studio:** Send your finished route, or all visible tracks, to the free online editor [gpx.studio](https://gpx.studio) with one click. The first time, the browser asks for access to that site. If the handover fails, HikrPlus saves one GPX file with everything instead, which you can drag onto the page.
-
-[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.27)
 
 ## v0.2.26 (2027-01-01)
 
