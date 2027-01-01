@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.25 (2027-01-01)
+
+- The route builder stays open when you reload the page. While it is open, the address ends with `#builder`, which also works as a bookmark.
+
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.25)
+
 ## v0.2.24 (2027-01-01)
 
 ### New
@@ -15,8 +21,6 @@
 - Reversing a round trip keeps its start, and new stops go into the part of the route you clicked.
 - Closing the builder while tracks are loading no longer forgets the remaining ones. Two open tabs no longer overwrite each other. Error pages no longer clear your selection.
 - Large collections with many crossings are merged several times faster.
-
-[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.24)
 
 ## v0.2.23 (2027-01-01)
 

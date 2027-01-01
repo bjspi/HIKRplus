@@ -24,6 +24,8 @@ const AUTO_LOAD_LIMIT = 10;
 const LAYER_KEY = "hikr.ext.routeBuilder.layer";
 const OPACITY_KEY = "hikr.ext.routeBuilder.mapOpacity";
 const MIN_OPACITY = 10;
+// Part of the address while the builder is open, so that reloading the page opens it again.
+const HASH = "#builder";
 // Saturated hues that stand out from the greens, browns and greys of hiking maps.
 const COLORS = ["#e6003c", "#0057ff", "#b100e8", "#ff6a00", "#008f8f", "#d6009a", "#5b2be0", "#8f1d00", "#0091e6", "#1f7a00", "#8a5a00", "#111111"];
 
@@ -177,15 +179,29 @@ function askHowToStart(context: FeatureContext, name: string, count: number): Pr
   });
 }
 
-async function startBuilder(context: FeatureContext): Promise<void> {
+function setHash(hash: string): void {
+  // Replacing keeps the back button free of extra steps.
+  window.history.replaceState(window.history.state, "", location.pathname + location.search + hash);
+}
+
+function isReload(): boolean {
+  const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+  return navigation?.type === "reload";
+}
+
+/** ask: false just opens the saved content, even on the page of a new place. */
+async function startBuilder(context: FeatureContext, ask = true): Promise<void> {
   if (activeBuilder || context.root.querySelector(".hikr-ext-builder-start")) return;
   const saved = readCollection();
   const url = poiUrl(context.page.url);
   // The heading has the proper spelling, the address only an approximation.
   const heading = url && new URL(context.page.url).pathname.split("/").filter(Boolean).length === 2 ? collapseSpaces(document.querySelector("h1.title")?.textContent ?? "") : "";
   const isNew = url !== undefined && !saved.places.some((place) => place.url === url);
-  const choice = isNew && saved.places.length ? await askHowToStart(context, heading || placeName(url), saved.places.length) : "add";
-  if (choice === "cancel") return;
+  const choice = isNew && saved.places.length ? !ask ? "open" : await askHowToStart(context, heading || placeName(url), saved.places.length) : "add";
+  if (choice === "cancel") {
+    if (location.hash === HASH) setHash("");
+    return;
+  }
   if (choice === "fresh") clearCollection();
   const collection = readCollection();
   if (isNew && choice !== "open") collection.places = [...collection.places, { url, name: heading || placeName(url) }];
@@ -205,6 +221,7 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
   context.root.append(overlay);
   activeBuilder = overlay;
   document.documentElement.classList.add("hikr-ext-builder-open");
+  setHash(HASH);
 
   const $ = <T extends HTMLElement>(selector: string) => overlay.querySelector<T>(selector)!;
   const list = $(".hikr-ext-builder-list");
@@ -508,6 +525,7 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
     overlay.remove();
     for (const element of covered) element.removeAttribute("inert");
     document.documentElement.classList.remove("hikr-ext-builder-open");
+    setHash("");
     const button = context.root.querySelector<HTMLElement>('[data-hikr-action="route-builder"]');
     if (!button) return;
     button.textContent = builderButtonLabel();
@@ -747,6 +765,8 @@ export const routeBuilderFeature: HikrFeature = {
     document.addEventListener("click", (event) => {
       if ((event.target as HTMLElement).closest('[data-hikr-action="route-builder"]')) void startBuilder(context);
     });
+    if (location.hash === HASH) void startBuilder(context, !isReload());
+    window.addEventListener("hashchange", () => { if (location.hash === HASH) void startBuilder(context); });
     // Another tab may have added or removed places.
     window.addEventListener("storage", (event) => {
       if (event.key !== null && event.key !== COLLECTION_KEY) return;
