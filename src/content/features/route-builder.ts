@@ -12,7 +12,7 @@ import { isOnSwissMap, mapyLayer, osmLayer, swisstopoLayer } from "../map-layers
 import { loadPoiReports, matchesGrades, type GradeFilter, type PoiReport } from "../poi-reports";
 import { BuilderFileError, parseBuilderFile, serializeBuilder, type SharedBuilder } from "../route-builder-file";
 import { filterHtml, gradeText, placesHtml, readFilter, reportLink, rowHtml, shellHtml, startDialogHtml } from "../route-builder-view";
-import { routeGpx, tracksGpx } from "../route-plan";
+import { reportsGpx, routeGpx, tracksGpx } from "../route-gpx";
 import { createRoutePlanner } from "../route-planner";
 import { clearCollection, COLLECTION_KEY, readCollection, readWork, saveCollection, saveWork, type BuilderPlace, type RouteCollection } from "../route-collection";
 import { ENRICH_CONCURRENCY, loadTour } from "../tour-data";
@@ -393,7 +393,7 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
     action("plan").setAttribute("aria-pressed", String(planner.active));
     action("plan").textContent = t(planner.active ? "builder_route_done" : planner.plan.stops.length ? "builder_route_edit" : "builder_route");
     // While tracks are still coming in, only an existing route has to follow a change.
-    if (!searching && (!loading || planner.result())) planner.update(all().filter(isVisible));
+    if (!searching && (!loading || planner.route)) planner.update(all().filter(isVisible));
     action("toggle").disabled = !all().some((report) => report.state === "ready" && isListed(report));
     action("toggle").textContent = t(anyVisible ? "builder_hide_all" : "builder_show_all");
     const removed = all().filter((report) => report.removed).length;
@@ -550,17 +550,22 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
     button.focus();
   }
 
-  const fileName = (extension: string) => {
+  const fileName = (extension: string, kind = "routen") => {
     const names = places.map((place) => place.name).join(" ").split(" ").filter((word) => word && word !== "-").join("-").slice(0, 60);
-    return `hikr-routen_${names}_${new Date().toISOString().slice(0, 10)}.${extension}`;
+    return `hikr-${kind}_${names}_${new Date().toISOString().slice(0, 10)}.${extension}`;
   };
 
+  const findReport = (url: string) => reports.get(url);
   const routeName = () => places.map((place) => place.name).join(" – ") || t("builder_title");
   const saveGpx = (text: string) => download(text, "application/gpx+xml", fileName("gpx"));
 
   function routeFile(): NamedFile | undefined {
-    const result = planner.result();
-    return result && { name: routeName(), text: routeGpx(routeName(), result.route, result.sources) };
+    const { route } = planner;
+    return route && { name: routeName(), text: routeGpx(routeName(), route, findReport) };
+  }
+
+  function exportReports(): void {
+    if (planner.route) download(reportsGpx(routeName(), planner.route, findReport, places), "application/gpx+xml", fileName("gpx", "berichte"));
   }
 
   function exportGpx(): void {
@@ -611,7 +616,7 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
         })))
       ]
     };
-    download(serializeBuilder(shared, planner.result()?.route), "application/json", fileName("json"));
+    download(serializeBuilder(shared, planner.route), "application/json", fileName("json"));
   }
 
   async function readImport(file: File): Promise<void> {
@@ -707,6 +712,7 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
     "route-reverse": planner.reverse,
     "route-clear": planner.clear,
     "route-gpx": exportGpx,
+    "route-reports": exportReports,
     "route-studio": openRouteInStudio,
     studio: openTracksInStudio,
     clear: () => ask(t("builder_clear_question"), t("builder_clear"), () => {

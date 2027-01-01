@@ -8,7 +8,7 @@ import type { Coordinates } from "../shared/types";
 import type { PoiReport } from "./poi-reports";
 import { routePartsHtml, routeSummaryHtml, type PlanMode } from "./route-builder-view";
 import { Eraser, eraseRoute, isOnRoute } from "./route-eraser";
-import { applySection, applyStroke, followDraft, insertStop, isSameWay, reverseStops, type RoutePlan } from "./route-plan";
+import { applySection, applyStroke, finishDraft, insertStop, isSameWay, reverseStops, type RoutePlan } from "./route-plan";
 
 /** How close to a path the pointer must be, in pixels. */
 const SNAP_PIXELS = 24;
@@ -46,7 +46,7 @@ export interface RoutePlanner {
   undo(): void;
   reverse(): void;
   clear(): void;
-  result(): { route: PlannedRoute; sources: PlannerSource[] } | undefined;
+  readonly route: PlannedRoute | undefined;
 }
 
 /** Merges the tracks on the map into one network and lets the user click a route together. */
@@ -83,7 +83,6 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
   const tolerance = $<HTMLInputElement>("[data-route-tolerance]");
   const roundTrip = $<HTMLInputElement>("[data-route-round]");
   const sourceOf = (url: string | undefined) => sources.find((source) => source.url === url);
-  const usedSources = () => [...new Set(route?.parts.map((part) => part.source))].flatMap((url) => sourceOf(url) ?? []);
 
   // Measured to the line, whose next recorded point may be far away at a high zoom.
   const toMetres = (pixels: number, { lat }: L.LatLng) => pixels * 40_075_016 * Math.cos(lat * Math.PI / 180) / 2 ** (map.getZoom() + 8);
@@ -181,7 +180,7 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
     $<HTMLButtonElement>('[data-builder="route-undo"]').disabled = !history.length;
     $<HTMLButtonElement>('[data-builder="route-reverse"]').disabled = plan.stops.length < 2;
     $<HTMLButtonElement>('[data-builder="route-clear"]').disabled = !plan.stops.length;
-    for (const name of ["gpx", "studio"]) $<HTMLButtonElement>(`[data-builder="route-${name}"]`).disabled = !route?.length;
+    for (const name of ["gpx", "reports", "studio"]) $<HTMLButtonElement>(`[data-builder="route-${name}"]`).disabled = !route?.length;
     $(".hikr-ext-builder-merged").textContent = network?.lines.length
       ? t("builder_route_merged", { tracks: (network.trackLength / 1000).toFixed(1), paths: (network.length / 1000).toFixed(1) })
       : t("builder_route_no_tracks");
@@ -421,7 +420,7 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
     if (chosen) setMode(chosen as PlanMode);
     const draft = (event.target as HTMLElement).closest<HTMLElement>("[data-route-draft]")?.dataset.routeDraft;
     if (!draft) return;
-    change({ stops: draft === "follow" ? followDraft(plan, route, strokeReach()) : plan.stops, draft: undefined });
+    change({ stops: draft === "end" || draft === "return" ? finishDraft(plan, route, strokeReach(), draft) : plan.stops, draft: undefined });
     // The buttons are gone now, and the keys must still work.
     map.getContainer().focus({ preventScroll: true });
   });
@@ -490,6 +489,6 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
     },
     reverse: () => { if (network) change({ stops: reverseStops(network, plan) }); },
     clear: () => change({ stops: [], draft: undefined }),
-    result: () => route && { route, sources: usedSources() }
+    get route() { return route?.length ? route : undefined; }
   };
 }

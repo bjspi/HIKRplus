@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Eraser, eraseRoute } from "../content/route-eraser";
-import { applySection, applyStroke, followDraft, insertStop, isSameWay, reverseStops, routeGpx, tracksGpx, type RouteStop } from "../content/route-plan";
+import { applySection, applyStroke, finishDraft, insertStop, isSameWay, reverseStops, type RouteStop } from "../content/route-plan";
+import { reportsGpx, routeGpx, routeSections, tracksGpx } from "../content/route-gpx";
 import { parseGeodata, type TrackPoint } from "../shared/geodata";
 import { parseHtml, parseReportText } from "../shared/parser";
 import { buildNetwork, mergeParts, nearestPosition, pathFinder, planRoute, sectionAt } from "../shared/track-network";
@@ -233,12 +234,42 @@ describe("route plan", () => {
 
   it("writes one continuous GPX track that can be read again", () => {
     const route = planRoute(buildNetwork([A, B], 30), [at(200, 0), at(1000, 700)], false);
-    const gpx = routeGpx("Stock & Stein", route, [{ title: "<Tour>", url: "https://www.hikr.org/tour/post1.html" }]);
-    expect(gpx).toContain("<text>&lt;Tour&gt;</text>");
+    const gpx = routeGpx("Stock & Stein", route, (url) => ({ title: `<Tour ${url}>`, url: `https://www.hikr.org/tour/${url}`, grades: { hikingGrade: "T4" }, geodataCount: 1 }));
+    expect(gpx).toContain("<text>&lt;Tour A&gt;</text>");
+    expect(gpx).toContain("km 0.0–0.8: &lt;Tour A&gt;, T4, https://www.hikr.org/tour/A\n");
     const tracks = parseGeodata(gpx);
     expect(tracks).toHaveLength(1);
     expect(tracks[0].name).toBe("Stock & Stein");
     expect(tracks[0].points.at(-1)!.lat).toBeCloseTo(at(0, 700).lat, 3);
+  });
+});
+
+describe("reportsGpx", () => {
+  const route = planRoute(buildNetwork([A, B], 30), [at(200, 0), at(2600, 0)], false);
+
+  it("splits the route where other reports lead along it", () => {
+    const sections = routeSections(route);
+    expect(sections.map(({ sources }) => [...sources].sort())).toEqual([["A"], ["A", "B"], ["A"]]);
+    expect(sections[0].from).toBe(0);
+    expect(sections.at(-1)!.to).toBeCloseTo(route.length, 3);
+    expect(sections.slice(1).map(({ from }) => from)).toEqual(sections.slice(0, -1).map(({ to }) => to));
+    expect(routeSections(route, true)).toHaveLength(1);
+  });
+
+  it("links every section to its reports and contains each text once", () => {
+    const text = (id: string) => `Text ${id} <b> & "more"\u0007\nnext line`;
+    const file = reportsGpx("Route", route, (id) => ({ url: id, title: `Tour ${id}`, author: "x", grades: { hikingGrade: "T5" }, geodataCount: 1, text: text(id) }), [{ name: "Top", coordinates: at(0, 0) }]);
+    const doc = new DOMParser().parseFromString(file, "application/xml");
+    expect(doc.getElementsByTagName("parsererror")).toHaveLength(0);
+    const links = [...doc.getElementsByTagName("trk")].map((track) => [...track.getElementsByTagName("link")].map((link) => link.getAttribute("href")!.at(-1)).sort().join(""));
+    expect(links).toEqual(["A", "AB", "A"]);
+    const reports = [...doc.getElementsByTagName("hikr:report")];
+    expect(reports.map((report) => report.getElementsByTagName("hikr:sections")[0].textContent)).toEqual(["1, 2, 3", "2"]);
+    expect(reports[0].getElementsByTagName("hikr:text")[0].textContent).toBe(text("A").replace("\u0007", ""));
+    // The sections follow each other without a gap.
+    const tracks = parseGeodata(file);
+    expect(tracks).toHaveLength(3);
+    tracks.slice(1).forEach((track, index) => expect(track.points[0]).toEqual(tracks[index].points.at(-1)));
   });
 });
 
@@ -308,7 +339,11 @@ describe("pencil", () => {
       expect(done.draft).toBeUndefined();
       near(lengthOf(done.stops), 3300, 90);
     }
-    near(lengthOf(followDraft({ ...plan(stops), draft: longer.draft }, route, 60)), 1800, 60);
+    const waiting = { ...plan(stops), draft: longer.draft };
+    near(lengthOf(finishDraft(waiting, route, 60, "end")), 1800, 60);
+    const sideTrip = finishDraft(waiting, route, 60, "return");
+    near(lengthOf(sideTrip), 2500 + 2 * 900, 90);
+    expect(sideTrip.filter((stop) => !stop.via)).toEqual([stops[0], longer.draft!.at(-1), stops.at(-1)]);
   });
 
   it("moves the shorter side of a round trip and keeps the rest", () => {

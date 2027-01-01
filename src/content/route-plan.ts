@@ -1,5 +1,3 @@
-import type { Track } from "../shared/geodata";
-import { escapeHtml as esc } from "../shared/html";
 import { planRoute, type Network, type PlannedRoute, type Section } from "../shared/track-network";
 import type { Coordinates } from "../shared/types";
 
@@ -151,11 +149,15 @@ export function applyStroke(plan: RoutePlan, route: PlannedRoute | undefined, dr
   return { stops: join(stops, [...asVia(drawn.slice(0, -1)), ends(drawn).at(-1)!]), replaced: false };
 }
 
-/** Go on along the draft and give up the rest of the route behind it. */
-export function followDraft(plan: RoutePlan, route: PlannedRoute | undefined, reach: number): RouteStop[] {
+/** Finish an open detour. "end" lets the route stop there and gives up the rest. "return" walks
+ *  to its end and back again, and then on along the route. */
+export function finishDraft(plan: RoutePlan, route: PlannedRoute | undefined, reach: number, finish: "end" | "return"): RouteStop[] {
   const { stops, draft = [] } = plan;
   const leaves = visits(route, draft[0], reach).at(-1);
-  return join(stops.slice(0, leaves ? leaves.leg + 1 : stops.length), [...asVia(draft.slice(0, -1)), ...draft.slice(-1)]);
+  const next = leaves ? leaves.leg + 1 : stops.length;
+  const way = asVia(draft.slice(0, -1));
+  const there = join(stops.slice(0, next), [...way, ...draft.slice(-1)]);
+  return finish === "end" ? there : join(there, [...way].reverse(), stops.slice(next));
 }
 
 /** Add a whole section, in the direction that keeps the route shortest. */
@@ -177,33 +179,4 @@ export function applySection(network: Network, plan: RoutePlan, { line, from, to
   }));
   const lengths = choices.map((choice) => planRoute(network, choice, false).length);
   return choices[lengths.indexOf(Math.min(...lengths))];
-}
-
-export interface RouteSource {
-  title: string;
-  url: string;
-}
-
-/** A GPX file with the given tracks and links to the reports they come from. */
-export function tracksGpx(name: string, tracks: Track[], sources: RouteSource[]): string {
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="HikrPlus" xmlns="http://www.topografix.com/GPX/1/1">
-  <metadata>
-    <name>${esc(name)}</name>
-${sources.map(({ title, url }) => `    <link href="${esc(url)}"><text>${esc(title)}</text></link>\n`).join("")}  </metadata>
-${tracks.map((track) => `  <trk>
-    <name>${esc(track.name ?? name)}</name>
-    <trkseg>
-${track.points.map(({ lat, lng, ele }) => `      <trkpt lat="${lat.toFixed(6)}" lon="${lng.toFixed(6)}">${ele === undefined ? "" : `<ele>${ele.toFixed(1)}</ele>`}</trkpt>`).join("\n")}
-    </trkseg>
-  </trk>
-`).join("")}</gpx>
-`;
-}
-
-/** The route as one continuous track. */
-export function routeGpx(name: string, route: PlannedRoute, sources: RouteSource[]): string {
-  const points = route.parts.flatMap((part) => part.points)
-    .filter((point, index, all) => index === 0 || point.lat !== all[index - 1].lat || point.lng !== all[index - 1].lng);
-  return tracksGpx(name, [{ points }], sources);
 }

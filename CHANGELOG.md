@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.29 (2027-01-01)
+
+- **There and back:** An open detour can become a side trip. The route goes to its end, returns the same way and continues as before.
+- **Save GPX** now notes which tour report each section of the route comes from, with distance, difficulty and link.
+- **GPX with tour reports** saves every section as its own track, linked to all reports that lead along it, together with their full texts. It is meant for analysis, for example with an AI.
+
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.29)
+
 ## v0.2.28 (2027-01-01)
 
 ### New
@@ -11,8 +19,6 @@
 
 - The pencil no longer drops the rest of the route when a detour is drawn in several strokes. The detour stays open and the route complete until you reach the route again.
 - On a round trip, a detour replaces the shorter side and keeps the rest.
-
-[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.28)
 
 ## v0.2.27 (2027-01-01)
 

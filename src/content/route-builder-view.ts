@@ -79,7 +79,7 @@ const MODE_ICONS: Record<PlanMode, string> = {
 };
 
 function planHtml(): string {
-  const button = (name: string) => `<button type="button" class="hikr-ext-btn" data-builder="route-${name}" disabled>${esc(t(`builder_route_${name}`))}</button>`;
+  const button = (name: string) => `<button type="button" class="hikr-ext-btn" data-builder="route-${name}" disabled${name === "reports" ? ` title="${esc(t("builder_route_reports_hint"))}"` : ""}>${esc(t(`builder_route_${name}`))}</button>`;
   const modes: [PlanMode, number][] = [["draw", 4], ["erase", 2], ["section", 2], ["points", 4]];
   return `
     <div class="hikr-ext-builder-edit">
@@ -93,10 +93,11 @@ function planHtml(): string {
     <small class="hikr-ext-builder-note hikr-ext-builder-route-note" role="status" hidden></small>
     <div class="hikr-ext-builder-draft" role="status" hidden>
       <span>${esc(t("builder_draft"))}</span>
-      <button type="button" class="hikr-ext-btn" data-route-draft="follow" title="${esc(t("builder_draft_follow_hint"))}">${esc(t("builder_draft_follow"))}</button>
+      <button type="button" class="hikr-ext-btn" data-route-draft="return" title="${esc(t("builder_draft_return_hint"))}">${esc(t("builder_draft_return"))}</button>
+      <button type="button" class="hikr-ext-btn" data-route-draft="end" title="${esc(t("builder_draft_end_hint"))}">${esc(t("builder_draft_end"))}</button>
       <button type="button" class="hikr-ext-btn" data-route-draft="discard">${esc(t("builder_draft_discard"))}</button>
     </div>
-    <div class="hikr-ext-builder-plan-buttons">${["undo", "reverse", "clear", "gpx", "studio"].map(button).join("")}</div>
+    <div class="hikr-ext-builder-plan-buttons">${["undo", "reverse", "clear", "gpx", "reports", "studio"].map(button).join("")}</div>
     <div class="hikr-ext-builder-edit">
       <label><input type="checkbox" data-route-round /> ${esc(t("builder_route_round"))}</label>
       <div class="hikr-ext-builder-parts"></div>
