@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.2.18 (2027-01-01)
+
+### New
+
+- **Route builder:** Open a waypoint page and click **Routen-Builder** in the panel to see the GPS tracks of all tour reports through that point on one full-screen map. Filter the reports by difficulty, highlight single tracks and switch between swisstopo, OpenStreetMap and, with a Mapy.com key, Mapy Outdoor. GPX, KML and KMZ files are supported.
+- Loaded tracks are kept in the local database, so they open faster next time.
+
+### Fixes
+
+- Tour details show the GPX, KML and KMZ links of a report again. Saved tour details are loaded once more for this.
+
+Tracks come from `f.hikr.org`. Your browser may ask you to approve access to this host.
+
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.18)
+
 ## v0.2.17 (2026-12-22)
 
 - The snow report remembers the last radius and period.
