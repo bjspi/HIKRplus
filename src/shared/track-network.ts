@@ -517,6 +517,8 @@ export interface RoutePart {
   sources: string[];
   points: TrackPoint[];
   length: number;
+  /** The route is interrupted before this part. */
+  gap?: boolean;
 }
 
 export interface PlannedRoute {
@@ -736,7 +738,7 @@ export function mergeParts(parts: RoutePart[]): RoutePart[] {
   const merged: RoutePart[] = [];
   for (const part of parts) {
     const last = merged.at(-1);
-    if (last && part.source && last.source === part.source) {
+    if (last && part.source && last.source === part.source && !part.gap) {
       last.points = [...last.points, ...part.points];
       last.length += part.length;
       last.sources = [...new Set([...last.sources, ...part.sources])];
@@ -745,11 +747,12 @@ export function mergeParts(parts: RoutePart[]): RoutePart[] {
   return merged;
 }
 
-/** Follow the network through all points in order. A round trip prefers a new way back. */
-export function planRoute(network: Network, stops: Coordinates[], roundTrip: boolean): PlannedRoute {
+/** Follow the network through all points in order. A round trip prefers a new way back.
+ *  A stop with a gap is not connected to the one before. */
+export function planRoute(network: Network, stops: (Coordinates & { gap?: boolean })[], roundTrip: boolean): PlannedRoute {
   const targets = stops.map((stop) => {
     const position = nearestPosition(network, stop);
-    return position && position.distance <= MAX_STOP_DISTANCE ? { position, coordinates: position.coordinates } : { coordinates: stop };
+    return { gap: stop.gap, ...(position && position.distance <= MAX_STOP_DISTANCE ? { position, coordinates: position.coordinates } : { position: undefined, coordinates: stop }) };
   });
   const finder = pathFinder(network);
   const result: PlannedRoute = { parts: [], legs: [], length: 0, ascent: 0, descent: 0, coarseLength: 0 };
@@ -762,14 +765,16 @@ export function planRoute(network: Network, stops: Coordinates[], roundTrip: boo
     result.descent += descent;
     climbing = undefined;
   };
+  let isBroken = false;
   const addPart = (source: string | undefined, sources: string[], points: TrackPoint[], length: number) => {
     const last = result.parts.at(-1);
     result.length += length;
     result.legs.at(-1)!.push(...points);
-    if (last && source && last.source === source && last.sources.join() === sources.join()) {
+    if (last && !isBroken && source && last.source === source && last.sources.join() === sources.join()) {
       last.points.push(...(last.points.at(-1) === points[0] ? points.slice(1) : points));
       last.length += length;
-    } else result.parts.push({ source, sources, points: [...points], length });
+    } else result.parts.push({ source, sources, points: [...points], length, ...(isBroken ? { gap: true } : {}) });
+    isBroken = false;
   };
 
   if (roundTrip && targets.length > 1) targets.push(targets[0]);
@@ -777,6 +782,11 @@ export function planRoute(network: Network, stops: Coordinates[], roundTrip: boo
     const from = targets[index];
     const isWayBack = roundTrip && index === targets.length - 2;
     result.legs.push([]);
+    if (to.gap) {
+      addClimb();
+      isBroken = result.parts.length > 0;
+      return;
+    }
     const [way] = from.position && to.position ? finder.search(from.position, [to.position], isWayBack ? { used } : {}) : [];
     if (!way) {
       addClimb();

@@ -97,6 +97,10 @@ function planHtml(): string {
       <button type="button" class="hikr-ext-btn" data-route-draft="end" title="${esc(t("builder_draft_end_hint"))}">${esc(t("builder_draft_end"))}</button>
       <button type="button" class="hikr-ext-btn" data-route-draft="discard">${esc(t("builder_draft_discard"))}</button>
     </div>
+    <div class="hikr-ext-builder-draft hikr-ext-builder-gap" role="status" hidden>
+      <span>${esc(t("builder_gap"))}</span>
+      <button type="button" class="hikr-ext-btn" data-route-gap></button>
+    </div>
     <div class="hikr-ext-builder-plan-buttons">${["undo", "reverse", "clear", "gpx", "reports", "studio"].map(button).join("")}</div>
     <div class="hikr-ext-builder-edit">
       <label><input type="checkbox" data-route-round /> ${esc(t("builder_route_round"))}</label>

@@ -145,7 +145,7 @@ describe("route builder file", () => {
     places: [{ url: place, name: "Mürlenloch", coordinates: { lat: 46.97, lng: 8.78 } }],
     filter: { hikingGrade: { min: 400 }, skiGrade: false },
     layer: "swisstopo", opacity: 40,
-    route: { stops: [{ lat: 46.12, lng: 8.5 }, { lat: 46.15, lng: 8.55, via: true }, { lat: 46.2, lng: 8.6 }], roundTrip: true, tolerance: 45 },
+    route: { stops: [{ lat: 46.12, lng: 8.5 }, { lat: 46.15, lng: 8.55, via: true, gap: true }, { lat: 46.2, lng: 8.6 }], roundTrip: true, tolerance: 45 },
     reports: [{
       url: "https://www.hikr.org/tour/post1.html", title: "Runde", date: "18 Jul 25", author: "x", grades: { hikingGrade: "T6-" }, geodataCount: 1,
       color: "#e6003c", shown: false, removed: true, places: [place],

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Eraser, eraseRoute } from "../content/route-eraser";
-import { applySection, applyStroke, finishDraft, insertStop, isSameWay, reverseStops, type RouteStop } from "../content/route-plan";
+import { applySection, applyStroke, finishDraft, insertStop, isSameWay, piecesOf, removeStop, reverseStops, type RouteStop } from "../content/route-plan";
 import { reportsGpx, routeGpx, routeSections, tracksGpx } from "../content/route-gpx";
 import { parseGeodata, type TrackPoint } from "../shared/geodata";
 import { parseHtml, parseReportText } from "../shared/parser";
@@ -393,7 +393,8 @@ describe("eraser", () => {
     const eraser = new Eraser(route, 30);
     for (let step = 0; step <= 20; step++) eraser.add(at(from[0] + (to[0] - from[0]) * step / 20, from[1] + (to[1] - from[1]) * step / 20 + (step % 2) * 10));
     const result = eraseRoute(network, { stops, roundTrip }, eraser);
-    return { ...result, length: planRoute(network, result.stops, result.roundTrip).length, before: stops };
+    const lengthOf = (list: RouteStop[] = []) => planRoute(network, list, result.roundTrip).length;
+    return { ...result, length: lengthOf(result.stops), other: lengthOf(result.suggestion), pieces: piecesOf(result.stops).length, before: stops };
   };
   const near = (value: number, expected: number, margin: number) => expect(Math.abs(value - expected), `${value} instead of ${expected}`).toBeLessThan(margin);
 
@@ -406,37 +407,116 @@ describe("eraser", () => {
   it("removes a side trip and keeps the rest", () => {
     for (const [from, to] of [[[500, 30], [500, 420]], [[500, 420], [500, 380]], [[500, 420], [500, 40]], [[500, 200], [500, 260]]] as [[number, number], [number, number]][]) {
       const result = erase([[100, 0], [500, 400], [900, 0]], from, to);
-      expect(result.isBlocked).toBe(false);
+      expect(result.pieces).toBe(1);
       near(result.length, 800 + 2 * Math.max(0, Math.min(from[1], to[1]) - 30), 70);
       expect(result.stops[0]).toBe(result.before[0]);
       expect(result.stops.at(-1)).toBe(result.before[2]);
     }
   });
 
-  it("takes the other way where a piece in the middle is erased", () => {
+  it("leaves a gap in the middle and suggests another way", () => {
     // Exactly the piece, only a part of it, and a little too much.
     for (const [from, to] of [[1000, 2000], [1300, 1600], [940, 2060]]) {
       const result = erase([[100, 0], [700, 0], [2600, 0]], [from, 0], [to, 0]);
-      expect(result.isBlocked).toBe(false);
-      near(result.length, 3300, 90);
+      expect(result.pieces).toBe(2);
+      near(result.length, 2500 - (to - from) - 60, 40);
       expect(result.stops.filter((stop) => !stop.via)).toEqual(result.before);
+      near(result.other, 3300, 90);
+      expect(result.suggestion!.filter((stop) => !stop.via)).toEqual(result.before);
     }
   });
 
   it("goes back to the straight way when the detour is erased", () => {
-    near(erase([[100, 0], [1500, 400], [2600, 0]], [1100, 400], [1900, 400]).length, 2500, 60);
+    near(erase([[100, 0], [1500, 400], [2600, 0]], [1100, 400], [1900, 400]).other, 2500, 60);
   });
 
-  it("keeps a piece without an alternative", () => {
+  it("makes no suggestion without an alternative", () => {
     const result = erase([[100, 0], [2600, 0]], [2200, 0], [2400, 0]);
-    expect(result.isBlocked).toBe(true);
-    expect(result.stops).toEqual(result.before);
+    expect(result.pieces).toBe(2);
+    expect(result.suggestion).toBeUndefined();
   });
 
   it("opens a round trip where its start is erased", () => {
     const result = erase([[1500, 0], [1500, 400]], [1400, 0], [1600, 0], true);
     expect(result.roundTrip).toBe(false);
     near(result.length, 2540, 120);
+  });
+});
+
+describe("route with gaps", () => {
+  const network = buildNetwork([A, source("L", [1000, 0], [1000, 400], [2000, 400], [2000, 0]), source("X", [500, -600], [500, 600])], 30);
+  const gapAt = (x: number, y: number, via = false): RouteStop => ({ ...at(x, y), gap: true, ...(via ? { via } : {}) });
+  // From 100 to 900 and from 2100 to 2800.
+  const stops: RouteStop[] = [at(100, 0), at(900, 0), gapAt(2100, 0), at(2800, 0)];
+  const plan = { stops, roundTrip: false, tolerance: 30 };
+  const route = planRoute(network, stops, false);
+  const stroke = (...corners: [number, number][]) => applyStroke(plan, route, corners.map(([x, y]) => at(x, y)), 60);
+  const lengthOf = (list: RouteStop[]) => planRoute(network, list, false).length;
+  const near = (value: number, expected: number, margin = 60) => expect(Math.abs(value - expected), `${value} instead of ${expected}`).toBeLessThan(margin);
+
+  it("counts only what is connected", () => {
+    near(route.length, 1500);
+    expect(route.parts.map(({ gap }) => gap)).toEqual([undefined, true]);
+    expect(route.legs[1]).toEqual([]);
+    const file = routeGpx("R", route, () => undefined);
+    expect(parseGeodata(file)).toHaveLength(2);
+  });
+
+  it("connects two pieces in either direction", () => {
+    for (const result of [stroke([900, 0], [1000, 400], [2100, 0]), stroke([2100, 0], [1000, 400], [900, 0])]) {
+      expect(piecesOf(result.stops)).toHaveLength(1);
+      expect(result.stops[0]).toEqual(stops[0]);
+      near(lengthOf(result.stops), 2700 + 800, 90);
+    }
+    // To the far end, so the second piece turns round.
+    const far = stroke([900, 0], [2800, 0]);
+    expect(piecesOf(far.stops)).toHaveLength(1);
+    near(lengthOf(far.stops), 2700 + 700, 90);
+  });
+
+  it("goes on from every open end", () => {
+    for (const [result, expected] of [[stroke([900, 0], [1000, 300]), 1900], [stroke([2100, 0], [2000, 300]), 1900], [stroke([2000, 300], [2100, 0]), 1900], [stroke([2800, 0], [2990, 0]), 1690]] as const) {
+      expect(result.draft).toBeUndefined();
+      expect(piecesOf(result.stops)).toHaveLength(2);
+      near(lengthOf(result.stops), expected, 70);
+    }
+  });
+
+  it("keeps a stroke elsewhere as a piece of its own", () => {
+    const result = stroke([1300, 400], [1700, 400]);
+    expect(piecesOf(result.stops)).toHaveLength(3);
+    near(lengthOf(result.stops), 1900);
+  });
+
+  it("keeps the gap when stops are removed or the route is turned round", () => {
+    expect(piecesOf(removeStop([...stops, at(2900, 0)], 2)).map((piece) => piece.length)).toEqual([2, 2]);
+    expect(removeStop(stops.slice(1), 0)[0].gap).toBeUndefined();
+    const turned = reverseStops(network, plan);
+    expect(turned.map(({ gap }) => Boolean(gap))).toEqual([false, false, true, false]);
+    near(lengthOf(turned), 1500);
+  });
+
+  it("erases inside one piece only", () => {
+    const eraser = new Eraser(route, 30);
+    for (let x = 2500; x <= 2850; x += 20) eraser.add(at(x, 0));
+    const result = eraseRoute(network, plan, eraser);
+    expect(piecesOf(result.stops)).toHaveLength(2);
+    near(lengthOf(result.stops), 1170);
+    const all = new Eraser(route, 30);
+    for (let x = 50; x <= 950; x += 20) all.add(at(x, 0));
+    const rest = eraseRoute(network, plan, all).stops;
+    expect(piecesOf(rest)).toHaveLength(1);
+    near(lengthOf(rest), 700);
+    const gap = [at(100, 0), { ...at(900, 0), via: true }, gapAt(2100, 0, true), at(2800, 0)];
+    expect(removeStop(removeStop(gap, 3), 2).map(({ via }) => Boolean(via))).toEqual([false, false]);
+  });
+
+  it("walks out and back inside its piece", () => {
+    const draft = [at(500, 0), at(500, 400)];
+    const list = finishDraft({ ...plan, draft }, route, 60, "return");
+    expect(piecesOf(list)).toHaveLength(2);
+    near(lengthOf(list), 2300, 70);
+    near(lengthOf(finishDraft({ ...plan, draft }, route, 60, "end")), 1500, 70);
   });
 });
 

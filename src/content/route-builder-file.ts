@@ -47,14 +47,14 @@ const round = (value: number) => Number(value.toFixed(6));
 const compact = (points: TrackPoint[]) => points.map(({ lat, lng, ele }) => ele === undefined ? [round(lat), round(lng)] : [round(lat), round(lng), Math.round(ele * 10) / 10]);
 
 /** Which reports describe each stretch of the route, so that their texts can be matched to it. The
- *  first one provides the line, no report means a straight connection.
+ *  first one provides the line, no report means a straight connection, and a gap an interruption before it.
  *  Only meant for reading: an import works the route out again from the stops. */
 function routeParts(route: PlannedRoute | undefined) {
   let start = 0;
-  return (route?.parts ?? []).map(({ sources, points, length }) => {
+  return (route?.parts ?? []).map(({ sources, points, length, gap }) => {
     const from = start;
     start += length;
-    return { reports: sources, fromMetres: Math.round(from), toMetres: Math.round(start), points: compact(points) };
+    return { reports: sources, fromMetres: Math.round(from), toMetres: Math.round(start), gap, points: compact(points) };
   });
 }
 
@@ -66,7 +66,7 @@ export function serializeBuilder(builder: SharedBuilder, route?: PlannedRoute): 
     places: builder.places.map(({ url, name, coordinates }) => ({ url, name, coordinates })),
     filter: builder.filter,
     map: { layer: builder.layer, opacity: builder.opacity },
-    route: { ...builder.route, draft: undefined, parts: routeParts(route) },
+    route: { ...builder.route, draft: undefined, suggestion: undefined, parts: routeParts(route) },
     reports: builder.reports.map(({ url, title, date, author, grades, geodataCount, color, shown, removed, places, links, tracks, text }) => ({
       url, title, date, author, grades, geodataCount, color, shown, removed, places, links, text,
       tracks: tracks.map(({ name, points }) => ({ name, points: compact(points) }))
@@ -174,9 +174,9 @@ function readFilter(value: unknown): GradeFilter {
 function readRoute(value: unknown): RoutePlan {
   const { stops, roundTrip, tolerance } = object(value);
   return {
-    stops: array(stops).map(object).flatMap(({ lat, lng, via }) => {
+    stops: array(stops).map(object).flatMap(({ lat, lng, via, gap }, index) => {
       const place = coordinates(lat, lng);
-      return place ? [{ ...place, ...(via === true ? { via } : {}) }] : [];
+      return place ? [{ ...place, ...(via === true ? { via } : {}), ...(gap === true && index ? { gap } : {}) }] : [];
     }),
     roundTrip: roundTrip === true,
     tolerance: Math.min(MAX_TOLERANCE, Math.max(MIN_TOLERANCE, finite(tolerance) ?? EMPTY_PLAN.tolerance))

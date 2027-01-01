@@ -26,6 +26,8 @@ export interface RouteSection {
   /** Metres from the start of the route. */
   from: number;
   to: number;
+  /** The route is interrupted before this section. */
+  gap?: boolean;
 }
 
 /** XML does not allow control characters, not even escaped. */
@@ -40,21 +42,21 @@ export function routeSections(route: PlannedRoute, onlyFollowed = false): RouteS
   const sections: RouteSection[] = [];
   const keyOf = ({ source, sources }: { source?: string; sources: string[] }) => onlyFollowed ? source : JSON.stringify([source, [...sources].sort()]);
   let at = 0;
-  for (const { source, sources, points, length } of route.parts) {
-    const part: RouteSection = { source, sources: source ? [source, ...sources.filter((url) => url !== source)] : [], points, from: at, to: at + length };
+  for (const { source, sources, points, length, gap } of route.parts) {
+    const part: RouteSection = { source, sources: source ? [source, ...sources.filter((url) => url !== source)] : [], points, from: at, to: at + length, gap };
     at += length;
     const last = sections.at(-1);
     const isShort = (section: RouteSection) => section.to - section.from < MIN_SECTION;
-    if (last && (isShort(part) || isShort(last) || keyOf(last) === keyOf(part))) {
+    if (last && !gap && (isShort(part) || isShort(last) || keyOf(last) === keyOf(part))) {
       // The longer piece says what the section is about.
       const main = last.to - last.from >= length ? last : part;
-      sections[sections.length - 1] = { ...main, points: [...last.points, ...points], from: last.from, to: part.to };
+      sections[sections.length - 1] = { ...main, points: [...last.points, ...points], from: last.from, to: part.to, gap: last.gap };
     } else sections.push(part);
   }
   // Joining short pieces can bring equal neighbours together.
   return sections.reduce<RouteSection[]>((all, section) => {
     const last = all.at(-1);
-    if (last && keyOf(last) === keyOf(section)) all[all.length - 1] = { ...last, points: [...last.points, ...section.points], to: section.to };
+    if (last && !section.gap && keyOf(last) === keyOf(section)) all[all.length - 1] = { ...last, points: [...last.points, ...section.points], to: section.to };
     else all.push(section);
     return all;
   }, []).map((section) => ({ ...section, points: joined(section.points) }));
@@ -91,7 +93,7 @@ ${segment(track.points)}  </trk>
 `).join(""));
 }
 
-/** The route as one continuous track. Its description tells which report each section comes from. */
+/** The route as one track, with a segment for every connected piece. Its description tells which report each section comes from. */
 export function routeGpx(name: string, route: PlannedRoute, find: FindReport): string {
   const sections = routeSections(route, true);
   const reports = [...new Set(sections.flatMap(({ source }) => source ?? []))].flatMap((url) => find(url) ?? []);
@@ -99,10 +101,15 @@ export function routeGpx(name: string, route: PlannedRoute, find: FindReport): s
     const report = section.source ? find(section.source) : undefined;
     return `${rangeOf(section)}: ${report ? [report.title, gradesOf(report), report.url].filter(Boolean).join(", ") : t("builder_gpx_straight")}`;
   });
+  const connected: TrackPoint[][] = [];
+  for (const { points, gap } of route.parts) {
+    if (gap || !connected.length) connected.push([]);
+    connected.at(-1)!.push(...points);
+  }
   return gpx(name, reports.map((report) => linkTo(report, "    ")).join(""), `  <trk>
     <name>${esc(name)}</name>
     <desc>${esc(lines.join("\n"))}</desc>
-${segment(joined(route.parts.flatMap((part) => part.points)))}  </trk>
+${connected.map((points) => segment(joined(points))).join("")}  </trk>
 `);
 }
 
@@ -124,7 +131,7 @@ export function reportsGpx(name: string, route: PlannedRoute, find: FindReport, 
     <name>${index + 1}. ${esc(described[0]?.title ?? t("builder_gpx_straight"))}</name>
     <desc>${esc(facts.filter(Boolean).join(" · "))}</desc>
 ${described.map((report) => linkTo(report, "    ")).join("")}    <number>${index + 1}</number>
-${segment(before && !isSamePlace(before, section.points[0]) ? [before, ...section.points] : section.points)}  </trk>
+${segment(before && !section.gap && !isSamePlace(before, section.points[0]) ? [before, ...section.points] : section.points)}  </trk>
 `;
   });
   const element = (tag: string, value: string | undefined) => value ? `      <hikr:${tag}>${esc(value)}</hikr:${tag}>\n` : "";

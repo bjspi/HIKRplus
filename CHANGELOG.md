@@ -1,12 +1,18 @@
 # Changelog
 
+## v0.2.30 (2027-01-01)
+
+- **Open routes:** A route may now consist of several pieces. Erasing in the middle leaves a gap instead of switching to another path at once. **Take another path** closes it with one click if you want.
+- The pencil goes on from every open end and connects two pieces. A stroke elsewhere becomes a piece of its own.
+- GPX files contain one segment per piece.
+
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.30)
+
 ## v0.2.29 (2027-01-01)
 
 - **There and back:** An open detour can become a side trip. The route goes to its end, returns the same way and continues as before.
 - **Save GPX** now notes which tour report each section of the route comes from, with distance, difficulty and link.
 - **GPX with tour reports** saves every section as its own track, linked to all reports that lead along it, together with their full texts. It is meant for analysis, for example with an AI.
-
-[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.29)
 
 ## v0.2.28 (2027-01-01)
 

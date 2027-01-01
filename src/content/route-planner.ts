@@ -8,7 +8,7 @@ import type { Coordinates } from "../shared/types";
 import type { PoiReport } from "./poi-reports";
 import { routePartsHtml, routeSummaryHtml, type PlanMode } from "./route-builder-view";
 import { Eraser, eraseRoute, isOnRoute } from "./route-eraser";
-import { applySection, applyStroke, finishDraft, insertStop, isSameWay, reverseStops, type RoutePlan } from "./route-plan";
+import { applySection, applyStroke, finishDraft, insertStop, isSameWay, piecesOf, removeStop, reverseStops, type RoutePlan } from "./route-plan";
 
 /** How close to a path the pointer must be, in pixels. */
 const SNAP_PIXELS = 24;
@@ -132,7 +132,9 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
     const canEdit = mode === "points";
     let number = 0;
     plan.stops.forEach((stop, index) => {
-      if (stop.via && !canEdit) return;
+      // Open ends are where the pencil can go on.
+      const isOpenEnd = stop.gap || plan.stops[index + 1]?.gap;
+      if (stop.via && !canEdit && !isOpenEnd) return;
       if (!stop.via) number++;
       const size = stop.via ? 14 : 24;
       const marker = L.marker(stop, {
@@ -141,7 +143,7 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
       });
       marker.addTo(stopLayer);
       if (!canEdit) return;
-      marker.on("click", () => change({ stops: plan.stops.filter((_, i) => i !== index) }));
+      marker.on("click", () => change({ stops: removeStop(plan.stops, index) }));
       marker.on("drag", () => showSnap(marker.getLatLng()));
       marker.on("dragend", () => {
         hideSnap();
@@ -173,6 +175,8 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
       L.circleMarker(plan.draft!.at(-1)!, { renderer, pane: ROUTE_PANE, radius: 7, color: "#111", weight: 3, fillColor: "#ffd500", fillOpacity: 1, interactive: false }).addTo(draftLayer);
     }
     $(".hikr-ext-builder-draft").hidden = !active || !draftRoute;
+    $(".hikr-ext-builder-gap").hidden = !active || piecesOf(plan.stops).length < 2;
+    $("[data-route-gap]").textContent = t(plan.suggestion ? "builder_gap_other" : "builder_gap_close");
     drawStops();
     tolerance.value = String(plan.tolerance);
     $("[data-route-tolerance-value]").textContent = `${plan.tolerance} m`;
@@ -209,7 +213,7 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
 
   function change(next: Partial<RoutePlan>, isUndo = false): void {
     if (!isUndo) history.push(plan);
-    plan = { ...plan, ...next };
+    plan = { ...plan, suggestion: undefined, ...next };
     intended = undefined;
     setNote();
     rebuild();
@@ -353,15 +357,12 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
   function erase(eraser: Eraser): void {
     if (!network) return;
     if (eraser.route === draftRoute) {
-      const { stops } = eraseRoute(network, { stops: plan.draft!, roundTrip: false }, eraser);
-      // Without its beginning the draft no longer belongs to the route.
+      // Only what is still connected to the route can be continued.
+      const [stops = []] = piecesOf(eraseRoute(network, { stops: plan.draft!, roundTrip: false }, eraser).stops);
       const isAttached = stops.length > 1 && stops[0].lat === plan.draft![0].lat && stops[0].lng === plan.draft![0].lng;
       return change({ draft: isAttached ? stops : undefined });
     }
-    const { stops, roundTrip: isCircle, isBlocked } = eraseRoute(network, plan, eraser);
-    const isSame = stops.length === plan.stops.length && stops.every((stop, index) => stop === plan.stops[index]);
-    if (!isSame) change({ stops, roundTrip: isCircle });
-    setNote(isBlocked ? "builder_erase_blocked" : undefined);
+    change(eraseRoute(network, plan, eraser));
   }
 
   function onEscape(event: KeyboardEvent): void {
@@ -419,10 +420,11 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
     const chosen = (event.target as HTMLElement).closest<HTMLElement>("[data-route-mode]")?.dataset.routeMode;
     if (chosen) setMode(chosen as PlanMode);
     const draft = (event.target as HTMLElement).closest<HTMLElement>("[data-route-draft]")?.dataset.routeDraft;
-    if (!draft) return;
-    change({ stops: draft === "end" || draft === "return" ? finishDraft(plan, route, strokeReach(), draft) : plan.stops, draft: undefined });
+    const isClosing = (event.target as HTMLElement).closest("[data-route-gap]");
+    if (isClosing) change({ stops: plan.suggestion ?? plan.stops.map(({ gap, ...stop }) => stop) });
+    if (draft) change({ ...(draft === "end" ? { roundTrip: false } : {}), stops: draft === "end" || draft === "return" ? finishDraft(plan, route, strokeReach(), draft) : plan.stops, draft: undefined });
     // The buttons are gone now, and the keys must still work.
-    map.getContainer().focus({ preventScroll: true });
+    if (draft || isClosing) map.getContainer().focus({ preventScroll: true });
   });
 
   // Without a mouse, the arrow keys move the map below the cross in its middle.
