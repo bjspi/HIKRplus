@@ -120,6 +120,11 @@ const STRINGS: Record<Locale, Translations> = {
     builder_help_section_2_key: "Lücken",
     builder_help_section_2: "dazwischen füllt die Route entlang der Tracks.",
     builder_route_replaced: "Ein Teil der Route verläuft jetzt anders. „Rückgängig“ holt ihn zurück.",
+    builder_studio: "Tracks in gpx.studio öffnen",
+    builder_studio_hint: "Öffnet alle sichtbaren Tracks zum Bearbeiten in einem neuen Tab. Beim ersten Mal fragt der Browser nach Zugriff auf gpx.studio.",
+    builder_route_studio: "Route in gpx.studio öffnen",
+    builder_studio_opening: "gpx.studio wird geöffnet …",
+    builder_studio_failed: "Übergabe an gpx.studio nicht möglich. Stattdessen wurde eine GPX-Datei gespeichert, die du dort hineinziehen kannst.",
     builder_title: "Routen-Builder",
     builder_layers: "Kartenhintergrund",
     builder_opacity: "Deckkraft",
@@ -410,6 +415,11 @@ const STRINGS: Record<Locale, Translations> = {
     builder_help_section_2_key: "Gaps",
     builder_help_section_2: "in between are filled along the tracks.",
     builder_route_replaced: "Part of the route now runs differently. “Undo” brings it back.",
+    builder_studio: "Open tracks in gpx.studio",
+    builder_studio_hint: "Opens all visible tracks for editing in a new tab. The first time, the browser asks for access to gpx.studio.",
+    builder_route_studio: "Open route in gpx.studio",
+    builder_studio_opening: "Opening gpx.studio …",
+    builder_studio_failed: "Could not hand over to gpx.studio. A GPX file was saved instead, which you can drag onto that page.",
     builder_title: "Route builder",
     builder_layers: "Base map",
     builder_opacity: "Opacity",
@@ -700,6 +710,11 @@ const STRINGS: Record<Locale, Translations> = {
     builder_help_section_2_key: "I vuoti",
     builder_help_section_2: "vengono colmati lungo le tracce.",
     builder_route_replaced: "Una parte del percorso ora è diversa. “Annulla” la ripristina.",
+    builder_studio: "Apri le tracce in gpx.studio",
+    builder_studio_hint: "Apre tutte le tracce visibili in una nuova scheda per modificarle. La prima volta il browser chiede l'accesso a gpx.studio.",
+    builder_route_studio: "Apri il percorso in gpx.studio",
+    builder_studio_opening: "Apertura di gpx.studio …",
+    builder_studio_failed: "Impossibile passare i dati a gpx.studio. È stato salvato un file GPX che puoi trascinare in quella pagina.",
     builder_title: "Crea percorso",
     builder_layers: "Mappa di base",
     builder_opacity: "Opacità",
@@ -990,6 +1005,11 @@ const STRINGS: Record<Locale, Translations> = {
     builder_help_section_2_key: "Les trous",
     builder_help_section_2: "sont comblés le long des traces.",
     builder_route_replaced: "Une partie de l'itinéraire a changé. « Annuler » la rétablit.",
+    builder_studio: "Ouvrir les traces dans gpx.studio",
+    builder_studio_hint: "Ouvre toutes les traces visibles dans un nouvel onglet pour les modifier. La première fois, le navigateur demande l'accès à gpx.studio.",
+    builder_route_studio: "Ouvrir l'itinéraire dans gpx.studio",
+    builder_studio_opening: "Ouverture de gpx.studio …",
+    builder_studio_failed: "Transfert vers gpx.studio impossible. Un fichier GPX a été enregistré à la place, à glisser sur cette page.",
     builder_title: "Créer un itinéraire",
     builder_layers: "Fond de carte",
     builder_opacity: "Opacité",
@@ -1169,6 +1189,10 @@ let currentLocale: Locale = "de";
 
 export function setLocale(locale: Locale): void {
   currentLocale = STRINGS[locale] ? locale : "de";
+}
+
+export function getLocale(): Locale {
+  return currentLocale;
 }
 
 export function detectLocaleFromBrowser(): Locale {

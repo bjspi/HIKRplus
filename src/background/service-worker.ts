@@ -1,5 +1,6 @@
 import { getRoute } from "./routing";
 import { getGeodata } from "./geodata";
+import { openInGpxStudio } from "./gpx-studio";
 import { geocodeLocation, geocodeSuggestions } from "./geocoding";
 import { cache } from "../shared/cache";
 import { toursToExcel } from "../shared/excel";
@@ -154,6 +155,10 @@ async function handleMessage(message: MessageRequest): Promise<MessageResponse> 
     const url = new URL(message.url);
     if (!["http:", "https:"].includes(url.protocol)) throw new Error("Unsupported external URL");
     await chrome.tabs.create({ url: url.href });
+    return { ok: true };
+  }
+  if (message.type === "OPEN_IN_GPX_STUDIO") {
+    await openInGpxStudio(message.files, message.language);
     return { ok: true };
   }
   throw new Error(`Unknown message: ${(message as MessageRequest).type}`);

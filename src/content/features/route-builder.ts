@@ -3,16 +3,16 @@ import { devWarn } from "../../shared/dev-log";
 import { parseGeodata, trackLengthKm, type Track } from "../../shared/geodata";
 import { COARSE_SPACING } from "../../shared/track-network";
 import { collapseSpaces, escapeHtml as esc } from "../../shared/html";
-import { t } from "../../shared/i18n";
+import { getLocale, t } from "../../shared/i18n";
 import { sendMessage } from "../../shared/messages";
-import type { Coordinates, GeodataCacheRecord, GeodataLink } from "../../shared/types";
+import type { Coordinates, GeodataCacheRecord, GeodataLink, NamedFile } from "../../shared/types";
 import { poiUrl } from "../../shared/url";
 import type { FeatureContext, HikrFeature } from "../feature-types";
 import { isOnSwissMap, mapyLayer, osmLayer, swisstopoLayer } from "../map-layers";
 import { loadPoiReports, matchesGrades, type GradeFilter, type PoiReport } from "../poi-reports";
 import { BuilderFileError, parseBuilderFile, serializeBuilder, type SharedBuilder } from "../route-builder-file";
 import { filterHtml, gradeText, placesHtml, readFilter, reportLink, rowHtml, shellHtml, startDialogHtml } from "../route-builder-view";
-import { routeGpx } from "../route-plan";
+import { routeGpx, tracksGpx } from "../route-plan";
 import { createRoutePlanner } from "../route-planner";
 import { clearCollection, COLLECTION_KEY, readCollection, saveCollection, type BuilderPlace, type RouteCollection } from "../route-collection";
 import { ENRICH_CONCURRENCY, loadTour } from "../tour-data";
@@ -284,6 +284,9 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
   const isVisible = (report: BuilderReport) => report.shown && report.state === "ready" && isListed(report);
   const pending = () => all().filter((report) => isListed(report) && (report.state === "idle" || report.state === "error" || (report.state === "ready" && report.missing > 0)));
 
+  /** Files are on their way to gpx.studio. */
+  let isSending = false;
+
   const planner = createRoutePlanner(map, $(".hikr-ext-builder-plan"), saved.route, store);
 
   function highlight(report: BuilderReport, active: boolean): void {
@@ -371,6 +374,7 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
     action("export").disabled = searching || loading || !places.length;
     const anyVisible = all().some(isVisible);
     action("fit").disabled = !anyVisible;
+    action("studio").disabled = searching || loading || isSending || !anyVisible;
     action("plan").disabled = !planner.active && (searching || loading || !anyVisible);
     action("plan").setAttribute("aria-pressed", String(planner.active));
     action("plan").textContent = t(planner.active ? "builder_route_done" : planner.plan.stops.length ? "builder_route_edit" : "builder_route");
@@ -537,11 +541,50 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
     return `hikr-routen_${names}_${new Date().toISOString().slice(0, 10)}.${extension}`;
   };
 
-  function exportGpx(): void {
+  const routeName = () => places.map((place) => place.name).join(" – ") || t("builder_title");
+  const saveGpx = (text: string) => download(text, "application/gpx+xml", fileName("gpx"));
+
+  function routeFile(): NamedFile | undefined {
     const result = planner.result();
-    if (!result) return;
-    const name = places.map((place) => place.name).join(" – ") || t("builder_title");
-    download(routeGpx(name, result.route, result.sources), "application/gpx+xml", fileName("gpx"));
+    return result && { name: routeName(), text: routeGpx(routeName(), result.route, result.sources) };
+  }
+
+  function exportGpx(): void {
+    const file = routeFile();
+    if (file) saveGpx(file.text);
+  }
+
+  /** Hand files over to gpx.studio. If that fails, the user gets everything in one file instead. */
+  async function openInStudio(files: NamedFile[], combined: () => string): Promise<void> {
+    if (!files.length || isSending) return;
+    isSending = true;
+    refresh();
+    setStatus(t("builder_studio_opening"));
+    let message = "";
+    try {
+      await sendMessage({ type: "OPEN_IN_GPX_STUDIO", files, language: getLocale() });
+    } catch {
+      saveGpx(combined());
+      message = t("builder_studio_failed");
+    }
+    isSending = false;
+    if (isClosed()) return;
+    refresh();
+    if (message) setStatus(message);
+  }
+
+  function openRouteInStudio(): void {
+    const file = routeFile();
+    if (file) void openInStudio([file], () => file.text);
+  }
+
+  function openTracksInStudio(): void {
+    const shown = all().filter(isVisible);
+    const named = (report: BuilderReport) => report.tracks.map((track) => ({ ...track, name: report.title }));
+    void openInStudio(
+      shown.map((report) => ({ name: report.title, text: tracksGpx(report.title, named(report), [report]) })),
+      () => tracksGpx(routeName(), shown.flatMap(named), shown)
+    );
   }
 
   function exportView(): void {
@@ -650,6 +693,8 @@ function openBuilder(context: FeatureContext, saved: RouteCollection, currentUrl
     "route-reverse": planner.reverse,
     "route-clear": planner.clear,
     "route-gpx": exportGpx,
+    "route-studio": openRouteInStudio,
+    studio: openTracksInStudio,
     clear: () => ask(t("builder_clear_question"), t("builder_clear"), () => {
       clearCollection();
       close();

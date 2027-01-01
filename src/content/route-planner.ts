@@ -165,7 +165,7 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
     $<HTMLButtonElement>('[data-builder="route-undo"]').disabled = !history.length;
     $<HTMLButtonElement>('[data-builder="route-reverse"]').disabled = plan.stops.length < 2;
     $<HTMLButtonElement>('[data-builder="route-clear"]').disabled = !plan.stops.length;
-    $<HTMLButtonElement>('[data-builder="route-gpx"]').disabled = !route?.length;
+    for (const name of ["gpx", "studio"]) $<HTMLButtonElement>(`[data-builder="route-${name}"]`).disabled = !route?.length;
     $(".hikr-ext-builder-merged").textContent = network?.lines.length
       ? t("builder_route_merged", { tracks: (network.trackLength / 1000).toFixed(1), paths: (network.length / 1000).toFixed(1) })
       : t("builder_route_no_tracks");

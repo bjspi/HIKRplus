@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applySection, applyStroke, insertStop, isSameWay, reverseStops, routeGpx, type RouteStop } from "../content/route-plan";
+import { applySection, applyStroke, insertStop, isSameWay, reverseStops, routeGpx, tracksGpx, type RouteStop } from "../content/route-plan";
 import { parseGeodata, type TrackPoint } from "../shared/geodata";
 import { parseHtml, parseReportText } from "../shared/parser";
 import { buildNetwork, mergeParts, nearestPosition, pathFinder, planRoute, sectionAt } from "../shared/track-network";
@@ -238,6 +238,13 @@ describe("route plan", () => {
     expect(tracks).toHaveLength(1);
     expect(tracks[0].name).toBe("Stock & Stein");
     expect(tracks[0].points.at(-1)!.lat).toBeCloseTo(at(0, 700).lat, 3);
+  });
+});
+
+describe("tracksGpx", () => {
+  it("keeps every track with its own name", () => {
+    const tracks = parseGeodata(tracksGpx("All", [{ name: "One & two", points: A.tracks[0].points }, { points: B.tracks[0].points }], []));
+    expect(tracks.map(({ name, points }) => [name, points.length])).toEqual([["One & two", 2], ["All", 4]]);
   });
 });
 

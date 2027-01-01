@@ -1849,9 +1849,10 @@ html.hikr-ext-builder-open { overflow: hidden !important; }
 .hikr-ext-builder-grade input, .hikr-ext-builder-list input { margin: 0; accent-color: var(--hikr-track, var(--hikr-accent)); cursor: pointer; }
 .hikr-ext-builder-grade select { padding: 3px 4px; border: 1px solid var(--hikr-line-strong); border-radius: 6px; background: var(--hikr-surface); color: var(--hikr-ink); font-size: 12px; }
 .hikr-ext-builder small { color: var(--hikr-muted); font-size: 11.5px; }
-.hikr-ext-builder-actions { position: sticky; top: 0; z-index: 1; display: flex; gap: 8px; padding: 10px 16px; background: var(--hikr-surface); border-bottom: 1px solid var(--hikr-line); }
+.hikr-ext-builder-actions { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px; background: var(--hikr-surface); border-bottom: 1px solid var(--hikr-line); }
 .hikr-ext-builder-actions .hikr-ext-btn { flex: 1 1 auto; padding: 0 10px; white-space: nowrap; }
 .hikr-ext-builder-actions [data-builder="fit"] { flex: 0 0 34px; display: grid; place-items: center; padding: 0; }
+.hikr-ext-builder-actions [data-builder="studio"] { flex-basis: 100%; }
 .hikr-ext-builder-actions .hikr-ext-btn:disabled { cursor: default; }
 .hikr-ext-builder ul { margin: 0; padding: 0; list-style: none; }
 .hikr-ext-builder-list li {
@@ -1900,6 +1901,7 @@ html.hikr-ext-builder-open { overflow: hidden !important; }
 .hikr-ext-builder-plan input[type="checkbox"] { margin: 2px 0 0; accent-color: var(--hikr-accent); }
 .hikr-ext-builder-plan-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .hikr-ext-builder-plan-buttons .hikr-ext-btn { padding: 0 8px; white-space: nowrap; }
+.hikr-ext-builder-plan-buttons [data-builder="route-studio"] { grid-column: 1 / -1; }
 .hikr-ext-builder-result strong { font-size: 15px; font-variant-numeric: tabular-nums; }
 .hikr-ext-builder-parts ol { max-height: 132px; margin: 0 0 4px; padding: 0; overflow-y: auto; list-style: none; }
 .hikr-ext-builder-parts li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; margin: 0; padding: 3px 0; line-height: 1.35; }

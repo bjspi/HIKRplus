@@ -286,3 +286,9 @@ export interface MapPoint {
   url?: string;
   coordinates: Coordinates;
 }
+
+/** A GPX file, named without its extension. */
+export interface NamedFile {
+  name: string;
+  text: string;
+}

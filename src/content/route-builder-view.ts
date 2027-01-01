@@ -51,6 +51,7 @@ export function shellHtml(layers: [string, string][], opacity: number, minOpacit
         <button type="button" class="hikr-ext-btn" data-builder="load" hidden></button>
         <button type="button" class="hikr-ext-btn" data-builder="toggle" disabled>${esc(t("builder_hide_all"))}</button>
         <button type="button" class="hikr-ext-btn" data-builder="fit" disabled aria-label="${esc(t("builder_fit"))}" title="${esc(t("builder_fit"))}">${FIT_ICON}</button>
+        <button type="button" class="hikr-ext-btn" data-builder="studio" disabled title="${esc(t("builder_studio_hint"))}">${esc(t("builder_studio"))}</button>
       </div>
       <ul class="hikr-ext-builder-list"></ul>
       <div class="hikr-ext-builder-removed" hidden><span></span> <button type="button" data-builder="restore">${esc(t("builder_restore"))}</button></div>
@@ -89,7 +90,7 @@ function planHtml(): string {
     <div class="hikr-ext-builder-result"></div>
     <small class="hikr-ext-builder-note hikr-ext-builder-route-changed" role="status" hidden>${esc(t("builder_route_changed"))}</small>
     <small class="hikr-ext-builder-note hikr-ext-builder-route-note" role="status" hidden></small>
-    <div class="hikr-ext-builder-plan-buttons">${["undo", "reverse", "clear", "gpx"].map(button).join("")}</div>
+    <div class="hikr-ext-builder-plan-buttons">${["undo", "reverse", "clear", "gpx", "studio"].map(button).join("")}</div>
     <div class="hikr-ext-builder-edit">
       <label><input type="checkbox" data-route-round /> ${esc(t("builder_route_round"))}</label>
       <div class="hikr-ext-builder-parts"></div>

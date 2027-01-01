@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.27 (2027-01-01)
+
+- **Open in gpx.studio:** Send your finished route, or all visible tracks, to the free online editor [gpx.studio](https://gpx.studio) with one click. The first time, the browser asks for access to that site. If the handover fails, HikrPlus saves one GPX file with everything instead, which you can drag onto the page.
+
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.27)
+
 ## v0.2.26 (2027-01-01)
 
 ### New
@@ -11,8 +17,6 @@
 ### Fixed
 
 - Merged tracks stay connected where paths meet at a narrow angle. Before, a side path could end a few metres short of the junction, mostly with a high **Merge nearby tracks** value.
-
-[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.26)
 
 ## v0.2.25 (2027-01-01)
 

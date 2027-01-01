@@ -149,6 +149,7 @@ Open a waypoint page (`hikr.org/dir/…`) and click **Routen-Builder** in the pa
   - **Points:** click a path to extend the route, drag a stop to move it, click it to remove it, or use **Shift + click** to insert one in between.
 - **Round trip** returns to the start, on a different path if possible. Red dashed parts are straight lines without a track; their total length is shown as a warning.
 - **Save GPX** downloads the finished route. It follows the tracks that are currently shown, so hiding one can change it. Check every route yourself before you go: recorded tracks can be inaccurate or outdated.
+- **Open route in gpx.studio** and **Open tracks in gpx.studio** hand over the route or all visible tracks to the free online editor [gpx.studio](https://gpx.studio) for further editing. Each report arrives as its own file. The browser asks for access to gpx.studio the first time. Without access, HikrPlus saves one GPX file that you can drag onto the page. In Firefox, first allow gpx.studio on the **Permissions** tab of the add-on.
 - **Export project** saves the whole view as a JSON file: waypoints, reports with their full text, tracks, your route, filter, map choice and what is hidden. Someone else can open it with **Import project** in their route builder. API keys are not included.
 - Loaded tracks stay in the local database. **Clear cache** in the options removes them.
 

@@ -1,3 +1,4 @@
+import type { Track } from "../shared/geodata";
 import { escapeHtml as esc } from "../shared/html";
 import { planRoute, type Network, type PlannedRoute, type Section } from "../shared/track-network";
 import type { Coordinates } from "../shared/types";
@@ -136,21 +137,26 @@ export interface RouteSource {
   url: string;
 }
 
-/** A GPX file with one continuous track and links to the reports it is based on. */
-export function routeGpx(name: string, route: PlannedRoute, sources: RouteSource[]): string {
-  const points = route.parts.flatMap((part) => part.points)
-    .filter((point, index, all) => index === 0 || point.lat !== all[index - 1].lat || point.lng !== all[index - 1].lng);
+/** A GPX file with the given tracks and links to the reports they come from. */
+export function tracksGpx(name: string, tracks: Track[], sources: RouteSource[]): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="HikrPlus" xmlns="http://www.topografix.com/GPX/1/1">
   <metadata>
     <name>${esc(name)}</name>
 ${sources.map(({ title, url }) => `    <link href="${esc(url)}"><text>${esc(title)}</text></link>\n`).join("")}  </metadata>
-  <trk>
-    <name>${esc(name)}</name>
+${tracks.map((track) => `  <trk>
+    <name>${esc(track.name ?? name)}</name>
     <trkseg>
-${points.map(({ lat, lng, ele }) => `      <trkpt lat="${lat.toFixed(6)}" lon="${lng.toFixed(6)}">${ele === undefined ? "" : `<ele>${ele.toFixed(1)}</ele>`}</trkpt>`).join("\n")}
+${track.points.map(({ lat, lng, ele }) => `      <trkpt lat="${lat.toFixed(6)}" lon="${lng.toFixed(6)}">${ele === undefined ? "" : `<ele>${ele.toFixed(1)}</ele>`}</trkpt>`).join("\n")}
     </trkseg>
   </trk>
-</gpx>
+`).join("")}</gpx>
 `;
+}
+
+/** The route as one continuous track. */
+export function routeGpx(name: string, route: PlannedRoute, sources: RouteSource[]): string {
+  const points = route.parts.flatMap((part) => part.points)
+    .filter((point, index, all) => index === 0 || point.lat !== all[index - 1].lat || point.lng !== all[index - 1].lng);
+  return tracksGpx(name, [{ points }], sources);
 }

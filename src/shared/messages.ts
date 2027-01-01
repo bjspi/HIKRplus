@@ -4,6 +4,7 @@ import type {
   ExtensionSettings,
   GeocodeResult,
   GeodataCacheRecord,
+  NamedFile,
   RouteFailureCacheRecord,
   RouteCacheRecord,
   RouteRequest,
@@ -32,7 +33,8 @@ export type MessageRequest =
   | { type: "EXPORT_EXCEL"; request: ExcelExportRequest }
   | { type: "MIGRATE_USERSCRIPT_SETTINGS"; values: Record<string, string | null> }
   | { type: "OPEN_OPTIONS_PAGE"; section?: string }
-  | { type: "OPEN_EXTERNAL_URL"; url: string };
+  | { type: "OPEN_EXTERNAL_URL"; url: string }
+  | { type: "OPEN_IN_GPX_STUDIO"; files: NamedFile[]; language: string };
 
 export type MessageResponse =
   | { settings: ExtensionSettings }
