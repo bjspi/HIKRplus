@@ -1,4 +1,4 @@
-import { findAuthorFooter } from "../listing-dom";
+import { findAuthorFooter, readGeodataCount } from "../listing-dom";
 import { CLIMB_FILTER_STEPS, HIKE_FILTER_STEPS } from "../../shared/difficulty";
 import {
   DEFAULT_LISTING_FILTER_STATE, DRIVE_FILTER_STEPS, EXTRA_GRADE_FILTERS, clampIndex, coerceState,
@@ -86,15 +86,6 @@ function syncPersistedState(): void {
   } catch {
     /* localStorage can fail in private or restricted contexts */
   }
-}
-
-function readGeodataCount(footer: HTMLElement | undefined): number | undefined {
-  if (!footer) return undefined;
-  const text = (footer.textContent ?? "").replace(/\s+/g, " ");
-  // Hikr uses Geodata in EN/IT and Géodonnées in FR, also in mixed-language
-  // lists where additional pages were fetched by the background worker.
-  const match = text.match(/\b(?:Geodaten|Geodata|Géodonnées)\s*:\s*(\d+)/i);
-  return match ? Number(match[1]) : 0;
 }
 
 // Footers are immutable. Grades and driving times may arrive asynchronously and

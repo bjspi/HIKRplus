@@ -88,6 +88,7 @@
   ],
   "host_permissions": [
     "https://www.hikr.org/*",
+    "https://f.hikr.org/*",
     "https://api.heigit.org/*",
     "https://routes.googleapis.com/*",
     "https://photon.komoot.io/*",

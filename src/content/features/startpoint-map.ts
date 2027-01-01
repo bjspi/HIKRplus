@@ -5,6 +5,7 @@ import { devLog, devWarn } from "../../shared/dev-log";
 import type { MapPoint, TourCacheRecord, WaypointCacheRecord } from "../../shared/types";
 import { detailHtml } from "../dom";
 import type { HikrFeature } from "../feature-types";
+import { mapyLayer, osmLayer } from "../map-layers";
 import { loadTours } from "../tour-data";
 import { currentTourUrls } from "../../shared/url";
 
@@ -53,14 +54,9 @@ interface StartpointMapPoint extends MapPoint {
 function tileLayer(context: Parameters<HikrFeature["run"]>[0]) {
   const mapyKey = context.settings.provider.apiKeys.mapy;
   if (context.settings.provider.mapProvider === "mapy" && mapyKey) {
-    return L.tileLayer("https://api.mapy.com/v1/maptiles/outdoor/256/{z}/{x}/{y}?apikey={apikey}", {
-      apikey: mapyKey,
-      attribution: 'Mapy.com &copy; Seznam.cz, a.s. and other contributors'
-    } as L.TileLayerOptions & { apikey: string });
+    return mapyLayer(mapyKey);
   }
-  return L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-  });
+  return osmLayer();
 }
 
 function pointFromWaypoint(waypoint: WaypointCacheRecord): MapPoint | undefined {

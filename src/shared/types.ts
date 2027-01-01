@@ -48,6 +48,7 @@ export interface FeatureSettings {
   hoverPreviewGallery: boolean;
   waypointListMapLinks: boolean;
   snowResearch: boolean;
+  routeBuilder: boolean;
 }
 
 export type TourDetailsAutoload = Record<TourListPageType, boolean>;
@@ -166,7 +167,7 @@ export interface TourWaypointEntry {
   visits?: number;
 }
 
-export const TOUR_CACHE_VERSION = 6;
+export const TOUR_CACHE_VERSION = 7;
 
 export interface AnnotatedPeak {
   name: string;
@@ -187,6 +188,12 @@ export interface GeodataLink {
   url: string;
   format: "gpx" | "kml" | "kmz" | "unknown";
   label: string;
+}
+
+export interface GeodataCacheRecord {
+  id: string;
+  text: string;
+  fetchedAt: number;
 }
 
 export interface WaypointCacheRecord {

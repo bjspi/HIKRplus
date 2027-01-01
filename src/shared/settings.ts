@@ -19,7 +19,8 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
     savedLocations: true,
     hoverPreviewGallery: true,
     waypointListMapLinks: true,
-    snowResearch: true
+    snowResearch: true,
+    routeBuilder: true
   },
   tourDetailsAutoload: {
     home: true,

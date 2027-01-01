@@ -116,9 +116,10 @@ function isRealGeodataLink(absolute: string, label: string): boolean {
 }
 
 export function parseGeodataLinks(documentRef: Document, url: string): GeodataLink[] {
-  const scope = documentRef.querySelector("table.fiche_rando") ?? documentRef;
   const links: GeodataLink[] = [];
-  for (const anchor of scope.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+  // HIKR lists uploaded tracks below the report. The menu in each row repeats the GPX as KML.
+  for (const anchor of documentRef.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+    if (anchor.closest("ul.mr_in")) continue;
     const href = anchor.getAttribute("href");
     if (!href) continue;
     const label = (anchor.textContent ?? "").trim().replace(/\s+/g, " ");

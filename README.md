@@ -132,6 +132,15 @@ Open **❄ Umkreis ↗** in the panel, enter a place, a radius and a period, and
 
 ![Snow report for Engelberg with photos sorted by elevation](screenshots/snow-report.jpg)
 
+### Route builder
+
+Open a waypoint page (`hikr.org/dir/…`) and click **Routen-Builder** in the panel. HikrPlus collects every tour report through that point, including further list pages, and shows their GPX, KML and KMZ tracks together on a full-screen map.
+
+- With more than ten tracks, filter by difficulty first and then click **Load tracks**. Up to ten tracks load automatically.
+- Choose swisstopo, OpenStreetMap or, with a Mapy.com key, Mapy Outdoor as the base map.
+- Hover over a report or a line to highlight the track. Click a line for details and the original file.
+- Loaded tracks stay in the local database. **Clear cache** in the options removes them.
+
 ### Maps and waypoints
 
 Click **Map** to see tour starting points with coordinates. Click a marker for details. The map uses OpenStreetMap by default. To use Mapy outdoor tiles, verify your Mapy.com key in the provider settings. The screenshot shows Mapy tiles.

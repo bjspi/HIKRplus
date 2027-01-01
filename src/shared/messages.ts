@@ -3,6 +3,7 @@ import type {
   ExcelExportRequest,
   ExtensionSettings,
   GeocodeResult,
+  GeodataCacheRecord,
   RouteFailureCacheRecord,
   RouteCacheRecord,
   RouteRequest,
@@ -26,6 +27,7 @@ export type MessageRequest =
   | { type: "PUT_CACHED_TOUR"; tour: TourCacheRecord }
   | { type: "GET_CACHED_WAYPOINT"; id: string }
   | { type: "PUT_CACHED_WAYPOINT"; waypoint: WaypointCacheRecord }
+  | { type: "GET_GEODATA"; url: string }
   | { type: "GET_ROUTE"; request: RouteRequest }
   | { type: "EXPORT_EXCEL"; request: ExcelExportRequest }
   | { type: "MIGRATE_USERSCRIPT_SETTINGS"; values: Record<string, string | null> }
@@ -41,6 +43,7 @@ export type MessageResponse =
   | { geocodes: GeocodeResult[] }
   | { tour: TourCacheRecord | undefined }
   | { waypoint: WaypointCacheRecord | undefined }
+  | { geodata: GeodataCacheRecord }
   | { route: RouteCacheRecord }
   | { routeFailure: RouteFailureCacheRecord }
   | { migrated: boolean; settings: ExtensionSettings };

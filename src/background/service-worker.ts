@@ -1,4 +1,5 @@
 import { getRoute } from "./routing";
+import { getGeodata } from "./geodata";
 import { geocodeLocation, geocodeSuggestions } from "./geocoding";
 import { cache } from "../shared/cache";
 import { toursToExcel } from "../shared/excel";
@@ -137,6 +138,7 @@ async function handleMessage(message: MessageRequest): Promise<MessageResponse> 
     await cache.putWaypoint(message.waypoint);
     return { ok: true };
   }
+  if (message.type === "GET_GEODATA") return { geodata: await getGeodata(message.url) };
   if (message.type === "GET_ROUTE") return getRoute(message.request);
   if (message.type === "EXPORT_EXCEL") {
     await downloadExcel(toursToExcel(message.request), message.request.filename ?? "HIKR_TOUREN.xlsx");

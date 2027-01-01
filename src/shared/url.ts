@@ -32,6 +32,12 @@ export function getWaypointId(url: string): string {
   return slug.match(/(\d+)$/)?.[1] ?? slug;
 }
 
+/** The place behind a /dir/ page or one of its subpages such as /dir/Name_123/tour/. */
+export function poiUrl(href: string): string | undefined {
+  const path = new URL(href).pathname.match(/^\/dir\/[^/]*?\d+(?=\/|$)/)?.[0];
+  return path && `https://www.hikr.org${path}`;
+}
+
 export function isTourUrl(url: string): boolean {
   return TOUR_RE.test(url);
 }

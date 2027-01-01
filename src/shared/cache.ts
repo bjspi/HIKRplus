@@ -1,11 +1,11 @@
-import type { CacheStats, RouteCacheEntry, TourCacheRecord, WaypointCacheRecord } from "./types";
+import type { CacheStats, GeodataCacheRecord, RouteCacheEntry, TourCacheRecord, WaypointCacheRecord } from "./types";
 
-type StoreName = "tours" | "waypoints" | "routes";
-type StoredRecord = TourCacheRecord | WaypointCacheRecord | RouteCacheEntry;
+type StoreName = "tours" | "waypoints" | "routes" | "geodata";
+type StoredRecord = TourCacheRecord | WaypointCacheRecord | RouteCacheEntry | GeodataCacheRecord;
 
 const DB_NAME = "hikr-extension-cache";
-const DB_VERSION = 1;
-const STORES: StoreName[] = ["tours", "waypoints", "routes"];
+const DB_VERSION = 2;
+const STORES: StoreName[] = ["tours", "waypoints", "routes", "geodata"];
 
 let dbPromise: Promise<IDBDatabase> | undefined;
 
@@ -68,6 +68,8 @@ export const cache = {
   getAllWaypoints: () => getAll<WaypointCacheRecord>("waypoints"),
   putRoute: (route: RouteCacheEntry) => put("routes", route),
   getRoute: (id: string) => get<RouteCacheEntry>("routes", id),
+  putGeodata: (geodata: GeodataCacheRecord) => put("geodata", geodata),
+  getGeodata: (id: string) => get<GeodataCacheRecord>("geodata", id),
   async clearAll() {
     await Promise.all(STORES.map((store) => clear(store)));
   },

@@ -180,7 +180,7 @@ export const hoverPreviewFeature: HikrFeature = {
       const anchor = (event.target as HTMLElement).closest<HTMLAnchorElement>(
         'a[href*="hikr.org/dir/"], a[href*="hikr.org/tour/"], a[href*="hikr.org/user/"]'
       );
-      if (!anchor || anchor.closest("#header")) return;
+      if (!anchor || anchor.closest("#header, .hikr-ext-builder")) return;
       show(anchor);
     });
 

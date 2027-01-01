@@ -23,7 +23,8 @@ export const FEATURE_KEYS_TOURDETAILS: (keyof FeatureSettings)[] = [
   "tourDetailsEnrichment",
   "routeTravelTimes",
   "miniMapProfileLoader",
-  "startpointMap"
+  "startpointMap",
+  "routeBuilder"
 ];
 
 export const AUTOLOAD_KEYS: TourListPageType[] = ["home", "region", "tourList", "searchResults", "waypoint"];

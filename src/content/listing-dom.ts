@@ -18,3 +18,12 @@ export function findAuthorFooter(card: HTMLElement): HTMLElement | undefined {
   }
   return undefined;
 }
+
+export function readGeodataCount(footer: HTMLElement | undefined): number | undefined {
+  if (!footer) return undefined;
+  const text = (footer.textContent ?? "").replace(/\s+/g, " ");
+  // Hikr uses Geodata in EN/IT and Géodonnées in FR, also in mixed-language
+  // lists where additional pages were fetched by the background worker.
+  const match = text.match(/\b(?:Geodaten|Geodata|Géodonnées)\s*:\s*(\d+)/i);
+  return match ? Number(match[1]) : 0;
+}
