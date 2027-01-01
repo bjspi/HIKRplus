@@ -569,6 +569,21 @@ describe("findings of the review", () => {
     near(planRoute(network, suggestion!, true).length, 4000);
   });
 
+  it("suggests another way that still leads to a numbered stop next to the erased part", () => {
+    // Up to the summit at 1500, on over the ridge, and a shortcut that leaves before the summit.
+    const network = buildNetwork([source("D", [0, 0], [3000, 0]), source("U", [1000, 0], [1000, 400], [2000, 400], [2000, 0])], 30);
+    for (const [summit, brush] of [[1500, [1600, 1900]], [1500, [1100, 1400]]] as const) {
+      const { suggestion } = wipe(network, [at(0, 0), at(summit, 0), at(3000, 0)], false, [brush[0], 0], [brush[1], 0]);
+      const route = planRoute(network, suggestion!, false);
+      expect(route.legs.flat().some((point) => Math.hypot((point.lng - at(summit, 0).lng) / EAST, (point.lat - at(summit, 0).lat) / METRE) < 20)).toBe(true);
+      expect(suggestion!.filter((stop) => !stop.via)).toHaveLength(3);
+      near(route.length, 1000 + 1800 + 1000 + 2 * 500);
+    }
+    // A stop that only leads the way may be left out.
+    const { suggestion } = wipe(network, [at(0, 0), { ...at(1500, 0), via: true }, at(3000, 0)], false, [1600, 0], [1900, 0]);
+    near(planRoute(network, suggestion!, false).length, 3800);
+  });
+
   it("keeps the way back of a round trip when the way out is erased", () => {
     const network = buildNetwork([source("D", [0, 0], [1000, 0]), source("U", [0, 0], [0, 400], [1000, 400], [1000, 0])], 15);
     const stops = [at(0, 0), at(1000, 0)];

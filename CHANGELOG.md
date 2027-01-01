@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.2.34 (2027-01-01)
+
+### Fixed
+
+- **Take another path** no longer skips a numbered stop, such as a summit, when you erase the route right before or behind it. The new path still leads there.
+- The route builder names the disciplines, such as **Hiking** and **Climbing**, in your display language.
+
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.33...v0.2.34)
+
 ## v0.2.33 (2027-01-01)
 
 - **Shortest walk:** After every pencil stroke and every use of the eraser, the route takes the shortest walk over everything drawn. Before, the order of the strokes could make it walk some paths twice without showing it.

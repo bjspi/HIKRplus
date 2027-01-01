@@ -227,13 +227,17 @@ export function eraseRoute(network: Network, plan: Pick<RoutePlan, "stops" | "ro
       const direction = Math.sign(b.index - a.index);
       return Array.from({ length: Math.abs(b.index - a.index) }, (_, index) => ({ line: a.line, index: a.index + direction * (index + 1) }));
     })];
+    // A numbered stop is a destination, so the part that leads back to it stays.
+    const numbered = entries.flat().filter(({ stop }) => !stop.via).map((entry) => entry.at);
+    const earliest = Math.max(...numbered.filter((at) => at <= from.at));
+    const latest = Math.min(...numbered.filter((at) => at >= to.at));
     /** How many places the way shares with the route, without jumping to a much earlier or later part of it. */
     function shared(places: Position[], visits: Map<string, number>, from: number): number {
       const pointOf = ({ line, index }: Position) => network.lines[line].points[index];
       let count = 0;
       for (let at = from; count < places.length - 1; count++) {
         const next = visits.get(keyOf(places[count + 1]));
-        if (next === undefined || Math.abs(next - at) > metres(pointOf(places[count]), pointOf(places[count + 1])) + 4 * radius) break;
+        if (next === undefined || next < earliest || next > latest || Math.abs(next - at) > metres(pointOf(places[count]), pointOf(places[count + 1])) + 4 * radius) break;
         at = next;
       }
       return count;

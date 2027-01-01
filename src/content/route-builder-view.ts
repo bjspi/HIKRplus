@@ -1,4 +1,4 @@
-import { DIFFICULTY_FIELDS, DIFFICULTY_LABELS, DIFFICULTY_SCALES, difficultyRank, type DifficultyField } from "../shared/difficulty";
+import { DIFFICULTY_FIELDS, DIFFICULTY_SCALES, difficultyRank, type DifficultyField } from "../shared/difficulty";
 import { escapeHtml as esc } from "../shared/html";
 import { t } from "../shared/i18n";
 import type { GradeFilter, PoiReport } from "./poi-reports";
@@ -11,7 +11,7 @@ const OPEN_ICON = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="
 const FIT_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 export function gradeText(report: PoiReport): string {
-  return DIFFICULTY_FIELDS.flatMap((field) => report.grades[field] ? [`${DIFFICULTY_LABELS[field]} ${report.grades[field]}`] : []).join(" · ");
+  return DIFFICULTY_FIELDS.flatMap((field) => report.grades[field] ? [`${t(`grade_${field}`)} ${report.grades[field]}`] : []).join(" · ");
 }
 
 export function reportLink(report: PoiReport, label = report.title): string {
@@ -188,12 +188,12 @@ export function filterHtml(reports: PoiReport[], filter: GradeFilter): string {
     const select = (bound: "min" | "max") => {
       const open = steps[bound === "min" ? 0 : steps.length - 1][0];
       const chosen = (active && active[bound]) ?? open;
-      return `<select data-builder-field="${field}" data-builder-bound="${bound}" ${active === false ? "disabled" : ""} aria-label="${DIFFICULTY_LABELS[field]}: ${esc(t(bound === "min" ? "builder_from" : "builder_to"))}">
+      return `<select data-builder-field="${field}" data-builder-bound="${bound}" ${active === false ? "disabled" : ""} aria-label="${esc(t(`grade_${field}`))}: ${esc(t(bound === "min" ? "builder_from" : "builder_to"))}">
         ${steps.map(([rank, grade]) => `<option value="${rank === open ? "" : rank}"${rank === chosen ? " selected" : ""}>${esc(grade)}</option>`).join("")}
       </select>`;
     };
     return [`<div class="hikr-ext-builder-grade">
-      <label><input type="checkbox" data-builder-field="${field}" ${active === false ? "" : "checked"} /> ${DIFFICULTY_LABELS[field]} <small>(${graded.length})</small></label>
+      <label><input type="checkbox" data-builder-field="${field}" ${active === false ? "" : "checked"} /> ${esc(t(`grade_${field}`))} <small>(${graded.length})</small></label>
       ${steps.length > 1 ? `<span>${select("min")} – ${select("max")}</span>` : `<span>${esc(steps[0][1])}</span>`}
     </div>`];
   });
