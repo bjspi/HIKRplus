@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.2.21 (2027-01-01)
+
+- Export the route builder as a JSON file and pass it on. **Import** opens the same waypoints, tracks, filter and selection in another browser. API keys are never part of the file.
+
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.21)
+
+## v0.2.20 (2027-01-01)
+
+- Combine several waypoints in the route builder: choose **Remember and close**, then open it on another waypoint page. **Delete all** empties the collection.
+- Delete single tracks from the list, restore them, or show and hide all tracks at once.
+- The base map and its opacity are now at the top of the sidebar.
+
+## v0.2.19 (2027-01-01)
+
+- The route builder has a slider that fades the base map so that tracks stand out. The setting is remembered.
+
 ## v0.2.18 (2027-01-01)
 
 ### New
@@ -12,8 +28,6 @@
 - Tour details show the GPX, KML and KMZ links of a report again. Saved tour details are loaded once more for this.
 
 Tracks come from `f.hikr.org`. Your browser may ask you to approve access to this host.
-
-[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.18)
 
 ## v0.2.17 (2026-12-22)
 
