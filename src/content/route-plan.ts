@@ -1,13 +1,18 @@
 import { escapeHtml as esc } from "../shared/html";
-import { planRoute, type Network, type PlannedRoute } from "../shared/track-network";
+import { planRoute, type Network, type PlannedRoute, type Section } from "../shared/track-network";
 import type { Coordinates } from "../shared/types";
 
 export const MIN_TOLERANCE = 10;
 export const MAX_TOLERANCE = 80;
 
+export interface RouteStop extends Coordinates {
+  /** Only leads the route along the drawn way. Not numbered. */
+  via?: boolean;
+}
+
 /** What the user decided. The route itself is worked out from the tracks on the map. */
 export interface RoutePlan {
-  stops: Coordinates[];
+  stops: RouteStop[];
   roundTrip: boolean;
   /** Tracks closer together than this many metres count as the same path. */
   tolerance: number;
@@ -32,7 +37,7 @@ export function isSameWay(a: PlannedRoute, b: PlannedRoute, reach: number): bool
 }
 
 /** Insert a stop into the leg it lies on, otherwise where the route stays shortest. */
-export function insertStop(network: Network, plan: RoutePlan, stop: Coordinates): Coordinates[] {
+export function insertStop(network: Network, plan: RoutePlan, stop: RouteStop): RouteStop[] {
   const { stops, roundTrip } = plan;
   const insert = (index: number) => [...stops.slice(0, index), stop, ...stops.slice(index)];
   if (stops.length < 2) return insert(stops.length);
@@ -44,7 +49,7 @@ export function insertStop(network: Network, plan: RoutePlan, stop: Coordinates)
 }
 
 /** Walk the route the other way round. A round trip keeps its start. */
-export function reverseStops(network: Network, plan: RoutePlan): Coordinates[] {
+export function reverseStops(network: Network, plan: RoutePlan): RouteStop[] {
   const { stops, roundTrip, tolerance } = plan;
   if (!roundTrip || stops.length < 2) return [...stops].reverse();
   const reversed = [stops[0], ...stops.slice(1).reverse()];
@@ -52,7 +57,78 @@ export function reverseStops(network: Network, plan: RoutePlan): Coordinates[] {
   const middle = wayBack[Math.floor(wayBack.length / 2)];
   // The former way back is now the way out. It needs a stop of its own if another way is shorter.
   if (passes(planRoute(network, reversed, true).legs[0], middle, tolerance)) return reversed;
-  return [reversed[0], { lat: middle.lat, lng: middle.lng }, ...reversed.slice(1)];
+  return [reversed[0], { lat: middle.lat, lng: middle.lng, via: true }, ...reversed.slice(1)];
+}
+
+/** Where a place lies on the route: in which leg and how far from the start. */
+function locate(route: PlannedRoute | undefined, place: Coordinates, reach: number): { leg: number; at: number } | undefined {
+  let best: { leg: number; at: number; gap: number } | undefined;
+  let at = 0;
+  route?.legs.forEach((points, leg) => points.forEach((point, index) => {
+    if (index) at += metres(points[index - 1], point);
+    const gap = metres(point, place);
+    if (gap <= reach && gap < (best?.gap ?? Infinity)) best = { leg, at, gap };
+  }));
+  return best;
+}
+
+export interface StrokeResult {
+  stops: RouteStop[];
+  /** Part of the earlier route was given up. */
+  replaced: boolean;
+}
+
+/** Add a pencil stroke to the route. From an end of the route it goes on there, between two
+ *  places of the route it moves the part in between, and from the middle it starts anew there.
+ *  reach: how close to the route a stroke counts as touching it, in metres. */
+export function applyStroke(plan: RoutePlan, route: PlannedRoute | undefined, drawn: Coordinates[], reach: number): StrokeResult {
+  const { stops } = plan;
+  const via = drawn.slice(1, -1).map((stop) => ({ ...stop, via: true }));
+  const [start, end] = [drawn[0], drawn.at(-1)!];
+  const asVia = (stop: Coordinates, neighbour: Coordinates | undefined) => neighbour && metres(stop, neighbour) < 1 ? [] : [{ ...stop, via: true }];
+  if (!stops.length) return { stops: [start, ...via, end], replaced: false };
+  const [first, last] = [stops[0], stops.at(-1)!];
+  const touches = (a: Coordinates, b: Coordinates) => metres(a, b) <= reach;
+
+  if (touches(start, last)) return { stops: [...stops, ...via, end], replaced: false };
+  const [from, to] = [locate(route, start, reach), locate(route, end, reach)];
+  if (from && to && Math.abs(from.at - to.at) > reach) {
+    if (from.at > to.at) return applyStroke(plan, route, [...drawn].reverse(), reach);
+    const [head, tail] = [stops.slice(0, from.leg + 1), stops.slice(to.leg + 1)];
+    return { stops: [...head, ...asVia(start, head.at(-1)), ...via, ...asVia(end, tail[0]), ...tail], replaced: true };
+  }
+  if (touches(end, first)) return { stops: [start, ...via, ...stops], replaced: false };
+  if (touches(start, first)) return { stops: [end, ...via.reverse(), ...stops], replaced: false };
+  if (from) {
+    const head = stops.slice(0, from.leg + 1);
+    return { stops: [...head, ...asVia(start, head.at(-1)), ...via, end], replaced: true };
+  }
+  if (to) {
+    const tail = stops.slice(to.leg + 1);
+    return { stops: [start, ...via, ...asVia(end, tail[0]), ...tail], replaced: true };
+  }
+  return { stops: [...stops, { ...start, via: true }, ...via, end], replaced: false };
+}
+
+/** Add a whole section, in the direction that keeps the route shortest. */
+export function applySection(network: Network, plan: RoutePlan, { line, from, to }: Section): RouteStop[] {
+  const at = (index: number) => {
+    const { lat, lng } = network.lines[line].points[index];
+    return { lat, lng };
+  };
+  const middle = to - from > 1 ? [{ ...at(Math.floor((from + to) / 2)), via: true }] : [];
+  const section = [at(from), ...middle, at(to)];
+  const { stops } = plan;
+  if (!stops.length) return section;
+  // The first section has no direction yet; the second one decides it.
+  const isOpen = stops.length <= 3 && stops.slice(1, -1).every((stop) => stop.via);
+  const starts = isOpen ? [stops, [...stops].reverse()] : [stops];
+  const choices = starts.flatMap((before) => [section, [...section].reverse()].map(([start, ...rest]) => {
+    const joins = metres(start, before.at(-1)!) < 1;
+    return [...before, ...(joins ? [] : [{ ...start, via: true }]), ...rest];
+  }));
+  const lengths = choices.map((choice) => planRoute(network, choice, false).length);
+  return choices[lengths.indexOf(Math.min(...lengths))];
 }
 
 export interface RouteSource {

@@ -174,7 +174,10 @@ function readFilter(value: unknown): GradeFilter {
 function readRoute(value: unknown): RoutePlan {
   const { stops, roundTrip, tolerance } = object(value);
   return {
-    stops: array(stops).map(object).flatMap(({ lat, lng }) => coordinates(lat, lng) ?? []),
+    stops: array(stops).map(object).flatMap(({ lat, lng, via }) => {
+      const place = coordinates(lat, lng);
+      return place ? [{ ...place, ...(via === true ? { via } : {}) }] : [];
+    }),
     roundTrip: roundTrip === true,
     tolerance: Math.min(MAX_TOLERANCE, Math.max(MIN_TOLERANCE, finite(tolerance) ?? EMPTY_PLAN.tolerance))
   };

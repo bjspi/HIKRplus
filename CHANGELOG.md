@@ -1,10 +1,22 @@
 # Changelog
 
+## v0.2.26 (2027-01-01)
+
+### New
+
+- **Pencil:** Hold the mouse button and roughly follow a path. The line snaps to the tracks, and the next stroke continues it. A stroke that starts and ends on the route moves the part in between. Dragging beside the paths, or with the space bar held, moves the map.
+- **Section:** One click adds the whole piece up to the next junction.
+- **Points** works as before, for fine adjustments. The builder remembers which of the three tools you used last.
+
+### Fixed
+
+- Merged tracks stay connected where paths meet at a narrow angle. Before, a side path could end a few metres short of the junction, mostly with a high **Merge nearby tracks** value.
+
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.26)
+
 ## v0.2.25 (2027-01-01)
 
 - The route builder stays open when you reload the page. While it is open, the address ends with `#builder`, which also works as a bookmark.
-
-[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.25)
 
 ## v0.2.24 (2027-01-01)
 

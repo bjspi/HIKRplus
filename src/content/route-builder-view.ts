@@ -67,16 +67,31 @@ export function shellHtml(layers: [string, string][], opacity: number, minOpacit
     </div>`;
 }
 
+export type PlanMode = "draw" | "section" | "points";
+
+const modeIcon = (path: string) => `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const MODE_ICONS: Record<PlanMode, string> = {
+  draw: modeIcon("M2.5 13.5l.8-3L11 2.8l2.2 2.2-7.7 7.7zM9.5 4.3l2.2 2.2"),
+  section: modeIcon("M3 13V9M13 7V3M3 11h3.5l3-6H13"),
+  points: modeIcon("M4.5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM14.5 4a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM4 10.800l7.5-5.700")
+};
+
 function planHtml(): string {
   const button = (name: string) => `<button type="button" class="hikr-ext-btn" data-builder="route-${name}" disabled>${esc(t(`builder_route_${name}`))}</button>`;
+  const modes: [PlanMode, number][] = [["draw", 3], ["section", 2], ["points", 4]];
   return `
+    <div class="hikr-ext-builder-edit">
+      <div class="hikr-ext-builder-layers" role="group" aria-label="${esc(t("builder_mode"))}">
+        ${modes.map(([mode]) => `<button type="button" data-route-mode="${mode}" aria-pressed="false">${MODE_ICONS[mode]} ${esc(t(`builder_mode_${mode}`))}</button>`).join("")}
+      </div>
+      ${modes.map(([mode, count]) => `<ul class="hikr-ext-builder-help" data-route-help="${mode}" hidden>${Array.from({ length: count }, (_, index) => `<li><b>${esc(t(`builder_help_${mode}_${index + 1}_key`))}</b> ${esc(t(`builder_help_${mode}_${index + 1}`))}</li>`).join("")}</ul>`).join("")}
+    </div>
     <div class="hikr-ext-builder-result"></div>
     <small class="hikr-ext-builder-note hikr-ext-builder-route-changed" role="status" hidden>${esc(t("builder_route_changed"))}</small>
-    <small class="hikr-ext-builder-note hikr-ext-builder-route-note" role="status" hidden>${esc(t("builder_route_missed"))}</small>
+    <small class="hikr-ext-builder-note hikr-ext-builder-route-note" role="status" hidden></small>
     <div class="hikr-ext-builder-plan-buttons">${["undo", "reverse", "clear", "gpx"].map(button).join("")}</div>
     <div class="hikr-ext-builder-edit">
       <label><input type="checkbox" data-route-round /> ${esc(t("builder_route_round"))}</label>
-      <ul class="hikr-ext-builder-help">${["extend", "insert", "move", "remove"].map((name) => `<li><b>${esc(t(`builder_help_${name}_key`))}</b> ${esc(t(`builder_help_${name}`))}</li>`).join("")}</ul>
       <div class="hikr-ext-builder-parts"></div>
       <label class="hikr-ext-builder-slider" title="${esc(t("builder_route_tolerance_hint"))}">
         ${esc(t("builder_route_tolerance"))}

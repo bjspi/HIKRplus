@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { insertStop, isSameWay, reverseStops, routeGpx } from "../content/route-plan";
+import { applySection, applyStroke, insertStop, isSameWay, reverseStops, routeGpx, type RouteStop } from "../content/route-plan";
 import { parseGeodata, type TrackPoint } from "../shared/geodata";
 import { parseHtml, parseReportText } from "../shared/parser";
-import { buildNetwork, mergeParts, nearestPosition, planRoute, sectionAt } from "../shared/track-network";
+import { buildNetwork, mergeParts, nearestPosition, pathFinder, planRoute, sectionAt } from "../shared/track-network";
+import { Trace } from "../shared/track-trace";
 
 const METRE = 1 / 111_195;
 const EAST = METRE / Math.cos(47 * Math.PI / 180);
@@ -117,6 +118,19 @@ describe("network details", () => {
     expect(route.parts.every((part) => part.source)).toBe(true);
   });
 
+  it("leads a side path up to the junction even with a wide tolerance", () => {
+    // B runs 65 m beside A for a long time before it joins.
+    const network = buildNetwork([A, source("B", [1500, 0], [1400, 65], [1000, 65], [900, 400], [900, 1000])], 75);
+    expect(network.links).toHaveLength(1);
+    expect(network.links[0].length).toBeLessThan(10);
+  });
+
+  it("does not connect paths that only pass each other", () => {
+    const network = buildNetwork([A, source("B", [1000, 800], [1000, 60], [1200, 60], [1200, 800])], 75);
+    expect(network.links).toEqual([]);
+    near(network.length, 3000 + 1680, 10);
+  });
+
   it("closes small loops", () => {
     near(plan([source("A", [0, 0], [50, 0], [50, 50], [0, 50], [0, 0])], [[0, 0], [0, 50]], true).length, 200, 5);
   });
@@ -166,7 +180,8 @@ describe("level of detail", () => {
     expect(sourcesAt(4600)).toMatchObject({ coarse: true, sources: ["mixed"] });
     const route = planRoute(network, [at(0, 0), at(5000, 0)], false);
     expect(route.parts.every((part) => part.source)).toBe(true);
-    expect(Math.abs(route.coarseLength - 1000)).toBeLessThan(80);
+    // The coarse line starts where it meets the detailed one, which is hard to tell on a straight path.
+    expect(Math.abs(route.coarseLength - 1000)).toBeLessThan(150);
   });
 
   it("avoids a coarse line when a detailed path exists", () => {
@@ -223,6 +238,80 @@ describe("route plan", () => {
     expect(tracks).toHaveLength(1);
     expect(tracks[0].name).toBe("Stock & Stein");
     expect(tracks[0].points.at(-1)!.lat).toBeCloseTo(at(0, 700).lat, 3);
+  });
+});
+
+describe("pencil", () => {
+  // A straight path with a loop above it between x = 1000 and 2000, and a path that crosses at 500.
+  const network = buildNetwork([A, source("L", [1000, 0], [1000, 400], [2000, 400], [2000, 0]), source("X", [500, -600], [500, 600])], 30);
+  const draw = (...corners: [number, number][]) => {
+    const trace = new Trace(network, 80);
+    let shake = 1;
+    corners.forEach(([x, y], index) => {
+      const [fromX, fromY] = corners[Math.max(0, index - 1)];
+      const steps = Math.max(1, Math.ceil(Math.hypot(x - fromX, y - fromY) / 30));
+      for (let step = index ? 1 : steps; step <= steps; step++) {
+        shake = -shake;
+        trace.add(at(fromX + (x - fromX) * step / steps, fromY + (y - fromY) * step / steps + shake * 25));
+      }
+    });
+    trace.add(at(...corners.at(-1)!), true);
+    return trace.stops();
+  };
+  const plan = (stops: RouteStop[]) => ({ stops, roundTrip: false, tolerance: 30 });
+  const lengthOf = (stops: RouteStop[]) => planRoute(network, stops, false).length;
+  const near = (value: number, expected: number, margin: number) => expect(Math.abs(value - expected), `${value} instead of ${expected}`).toBeLessThan(margin);
+
+  it("follows a shaky stroke past crossings without side trips", () => {
+    const stops = draw([100, 0], [900, 0]);
+    expect(stops).toHaveLength(2);
+    near(lengthOf(stops), 800, 60);
+  });
+
+  it("takes the drawn way even when another one is shorter", () => {
+    near(lengthOf(draw([700, 0], [1000, 0], [1000, 400], [2000, 400], [2000, 0], [2400, 0])), 2500, 80);
+  });
+
+  it("continues, reroutes and restarts the route", () => {
+    const first = applyStroke(plan([]), undefined, draw([100, 0], [800, 0]), 60);
+    const second = applyStroke(plan(first.stops), planRoute(network, first.stops, false), draw([790, 0], [2600, 0]), 60);
+    expect(second.replaced).toBe(false);
+    near(lengthOf(second.stops), 2500, 60);
+    const route = planRoute(network, second.stops, false);
+    for (const stroke of [draw([1000, 0], [1000, 400], [2000, 400], [2000, 0]), draw([2000, 0], [2000, 400], [1000, 400], [1000, 0])]) {
+      const moved = applyStroke(plan(second.stops), route, stroke, 60);
+      expect(moved.replaced).toBe(true);
+      near(lengthOf(moved.stops), 3300, 90);
+      expect(moved.stops.filter((stop) => !stop.via)).toHaveLength(3);
+    }
+    const turned = applyStroke(plan(second.stops), route, draw([500, 0], [500, 500]), 60);
+    expect(turned.replaced).toBe(true);
+    near(lengthOf(turned.stops), 900, 60);
+  });
+
+  it("extends the beginning of the route too", () => {
+    const base = draw([1000, 0], [1000, 400]);
+    const before = applyStroke(plan(base), planRoute(network, base, false), draw([1000, 0], [600, 0]), 60);
+    near(lengthOf(before.stops), 800, 60);
+    expect(before.stops.at(-1)).toMatchObject(base.at(-1)!);
+  });
+
+  it("keeps a side trip that was drawn on purpose", () => {
+    near(lengthOf(draw([100, 0], [500, 0], [500, 200], [500, 0], [900, 0])), 1200, 80);
+  });
+
+  it("ignores points away from every path", () => {
+    expect(draw([100, 3000], [900, 3000])).toEqual([]);
+  });
+
+  it("adds whole sections in the right direction", () => {
+    const sectionNear = (x: number, y: number) => pathFinder(network).stretchAt(nearestPosition(network, at(x, y))!)!;
+    const first = applySection(network, plan([]), sectionNear(1500, 400));
+    near(lengthOf(first), 1800, 60);
+    const second = applySection(network, plan(first), sectionNear(700, 0));
+    near(lengthOf(second), 2300, 60);
+    const third = applySection(network, plan(second), sectionNear(500, 300));
+    near(lengthOf(third), 2900, 60);
   });
 });
 

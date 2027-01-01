@@ -21,6 +21,8 @@ const MAX_GAP = 20_000;
 const SELF_DISTANCE = 250;
 const SELF_TOLERANCE = 15;
 const SELF_ELEVATION = 10;
+/** Two paths this close have really met. */
+const MEETING_DISTANCE = 8;
 /** A stop farther away than this has lost its path, for example because its track is hidden. */
 const MAX_STOP_DISTANCE = 100;
 /** Elevation noise below this is not counted as ascent. */
@@ -326,14 +328,16 @@ export function buildNetwork(sources: NetworkSource[], tolerance: number): Netwo
       const where = before.line === undefined ? at : lines[before.line].at;
       if (Math.abs(where[before.index] - where[after.index]) <= 2 * span(run) + 2 * tolerance) known.fill(true, run.from, run.to + 1);
     }
-    // Short known stretches are crossings, not a shared path.
+    // Short known stretches are crossings, not a shared path. Passing by at a distance is neither.
     const touches: number[] = [];
     const isShared = known.slice();
     for (const run of runsOf(known)) {
-      if (!run.value || span(run) >= 2 * tolerance || (run.from === 0 && run.to === end)) continue;
+      if (!run.value || (run.from === 0 && run.to === end)) continue;
       let closest = run.from;
       for (let index = run.from; index <= run.to; index++) if (gap(index) < gap(closest)) closest = index;
-      touches.push(closest);
+      const isPassing = run.from > 0 && run.to < end && gap(closest) > tolerance / 2;
+      if (span(run) >= (isPassing ? 6 : 2) * tolerance) continue;
+      if (!isPassing) touches.push(closest);
       isShared.fill(false, run.from, run.to + 1);
     }
 
@@ -349,11 +353,13 @@ export function buildNetwork(sources: NetworkSource[], tolerance: number): Netwo
       }
       return undefined;
     };
-    /** Follow the shared path a little to where both lines are closest. */
+    /** Follow the shared path to where both lines really meet, or else to where they are closest. */
     const meet = (index: number, step: 1 | -1): number => {
       let best = index;
-      for (let i = index; i >= 0 && i <= end && isShared[i] && Math.abs(at[i] - at[index]) <= 3 * tolerance; i += step) {
+      for (let i = index; i >= 0 && i <= end && isShared[i] && Math.abs(at[i] - at[index]) <= 8 * tolerance; i += step) {
         if (gap(i) < gap(best)) best = i;
+        // A little farther on they may be closer still.
+        else if (gap(best) <= MEETING_DISTANCE && Math.abs(at[i] - at[best]) > tolerance / 2) break;
       }
       return best;
     };
@@ -441,9 +447,9 @@ export function buildNetwork(sources: NetworkSource[], tolerance: number): Netwo
   };
 }
 
-function cutPositions(lines: Line[], links: Link[], extra: Position[] = []): number[][] {
+function cutPositions(lines: Line[], links: Link[]): number[][] {
   const cuts = lines.map((line) => new Set([0, line.points.length - 1]));
-  for (const { line, index } of [...links.flatMap(({ a, b }) => [a, b]), ...extra]) cuts[line].add(index);
+  for (const { line, index } of links.flatMap(({ a, b }) => [a, b])) cuts[line].add(index);
   return cuts.map((set) => [...set].sort((a, b) => a - b));
 }
 
@@ -468,20 +474,36 @@ function findSections(lines: Line[], links: Link[], covers: Cover[][], tolerance
   });
 }
 
-/** The closest place on the network, however far away it is. */
-export function nearestPosition(network: Network, point: Coordinates): (Position & { distance: number; coordinates: Coordinates }) | undefined {
+interface Nearby extends Position {
+  distance: number;
+  coordinates: Coordinates;
+}
+
+function nearestOn({ lines }: Network, point: Coordinates, stretches: Iterable<{ line: number; from: number; to: number }>): Nearby | undefined {
   const [x, y, scale] = project(point);
   let best: (Position & { distance: number }) | undefined;
-  network.lines.forEach(({ xy }, line) => {
-    for (let index = 1; index < xy.length; index++) {
+  for (const { line, from, to } of stretches) {
+    const { xy } = lines[line];
+    for (let index = from + 1; index <= to; index++) {
       const [a, b] = [xy[index - 1], xy[index]];
       const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
       const part = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
       const gap = Math.hypot(a[0] + dx * part - x, a[1] + dy * part - y) * scale;
       if (gap < (best?.distance ?? Infinity)) best = { line, index: part < .5 ? index - 1 : index, distance: gap };
     }
-  });
-  return best && { ...best, coordinates: network.lines[best.line].points[best.index] };
+  }
+  return best && { ...best, coordinates: lines[best.line].points[best.index] };
+}
+
+/** The closest place on the network, however far away it is. */
+export function nearestPosition(network: Network, point: Coordinates): Nearby | undefined {
+  return nearestOn(network, point, network.lines.map(({ points }, line) => ({ line, from: 0, to: points.length - 1 })));
+}
+
+/** The closest place of every section within reach, nearest first. */
+export function nearbyPositions(network: Network, point: Coordinates, reach: number): Nearby[] {
+  return network.sections.flatMap((section) => nearestOn(network, point, [section]) ?? [])
+    .filter((place) => place.distance <= reach).sort((a, b) => a.distance - b.distance);
 }
 
 export function sectionAt(network: Network, { line, index }: Position): Section | undefined {
@@ -508,50 +530,179 @@ export interface PlannedRoute {
   coarseLength: number;
 }
 
-interface Edge {
+/** A move along one section, or from one line to another. */
+export interface Step {
   from: Position;
   to: Position;
   length: number;
-  coarse: boolean;
-  isLink: boolean;
+  /** Missing for the step between two lines. */
+  section?: Section;
 }
 
-const nodeKey = ({ line, index }: Position) => `${line}:${index}`;
-
-function edgeKey({ from, to }: Edge): string {
-  return `${from.line}:${Math.min(from.index, to.index)}`;
+interface Way {
+  cost: number;
+  steps(): Step[];
 }
 
-function shortestPath(graph: Map<string, Edge[]>, from: string, to: string, used: Set<string>): Edge[] | undefined {
-  const cost = new Map([[from, 0]]);
-  const via = new Map<string, { previous: string; edge: Edge }>();
-  const open = new Set([from]);
-  const done = new Set<string>();
-  while (open.size) {
-    let current = "";
-    for (const key of open) if (!current || cost.get(key)! < cost.get(current)!) current = key;
-    if (current === to) break;
-    open.delete(current);
-    done.add(current);
-    for (const edge of graph.get(current) ?? []) {
-      const target = nodeKey(edge.to);
-      if (done.has(target)) continue;
-      const factor = (edge.coarse ? COARSE_FACTOR : 1) * (!edge.isLink && used.has(edgeKey(edge)) ? REUSE_FACTOR : 1);
-      const next = cost.get(current)! + edge.length * factor;
-      if (next >= (cost.get(target) ?? Infinity)) continue;
-      cost.set(target, next);
-      via.set(target, { previous: current, edge });
-      open.add(target);
+interface SearchOptions {
+  /** Stretches per line that were walked before and should be avoided. */
+  used?: Map<number, [from: number, to: number][]>;
+  /** Count the plain length, without avoiding coarse lines. */
+  plain?: boolean;
+  limit?: number;
+}
+
+/** Finds the shortest ways between any places of a network. */
+export class PathFinder {
+  private readonly nodes = new Map<string, number>();
+  private readonly edges: { to: number; step: Step }[][] = [];
+  private readonly sectionsOf: Section[][];
+
+  constructor(private readonly network: Network) {
+    this.sectionsOf = network.lines.map(() => []);
+    for (const section of network.sections) {
+      const { line, from, to } = section;
+      this.sectionsOf[line].push(section);
+      const { at } = network.lines[line];
+      this.connect({ from: { line, index: from }, to: { line, index: to }, length: at[to] - at[from], section });
     }
+    for (const { a, b, length } of network.links) this.connect({ from: a, to: b, length });
   }
-  if (!cost.has(to)) return undefined;
-  const path: Edge[] = [];
-  for (let key = to; key !== from;) {
-    const step = via.get(key)!;
-    path.unshift(step.edge);
-    key = step.previous;
+
+  private node({ line, index }: Position): number {
+    const key = `${line}:${index}`;
+    let node = this.nodes.get(key);
+    if (node === undefined) {
+      node = this.edges.length;
+      this.nodes.set(key, node);
+      this.edges.push([]);
+    }
+    return node;
   }
-  return path;
+
+  private connect(step: Step): void {
+    const [from, to] = [this.node(step.from), this.node(step.to)];
+    this.edges[from].push({ to, step });
+    this.edges[to].push({ to: from, step: { ...step, from: step.to, to: step.from } });
+  }
+
+  sectionsAt({ line, index }: Position): Section[] {
+    return this.sectionsOf[line].filter((section) => section.from <= index && index <= section.to);
+  }
+
+  /** The whole stretch around a place up to the next real junctions. */
+  stretchAt(position: Position): Section | undefined {
+    const [start] = this.sectionsAt(position);
+    if (!start) return undefined;
+    const isJunction = (index: number) => this.edges[this.node({ line: start.line, index })].length !== 2;
+    const all = this.sectionsOf[start.line];
+    let [first, last] = [all.indexOf(start), all.indexOf(start)];
+    while (first > 0 && !isJunction(all[first].from)) first--;
+    while (last < all.length - 1 && !isJunction(all[last].to)) last++;
+    return { ...start, from: all[first].from, to: all[last].to, sources: [...new Set(all.slice(first, last + 1).flatMap((section) => section.sources))] };
+  }
+
+  /** The cheapest way from one place to each target, undefined where none leads there. */
+  search(start: Position, targets: Position[], { used, plain, limit = Infinity }: SearchOptions = {}): (Way | undefined)[] {
+    const { lines } = this.network;
+    const price = ({ from, to, length, section }: Step): number => {
+      if (!section || plain) return length;
+      const [low, high] = [Math.min(from.index, to.index), Math.max(from.index, to.index)];
+      const { at } = lines[section.line];
+      const walked = (used?.get(section.line) ?? []).reduce((sum, [a, b]) => sum + Math.max(0, at[Math.min(high, b)] - at[Math.max(low, a)]), 0);
+      return (length + Math.min(length, walked) * (REUSE_FACTOR - 1)) * (section.coarse ? COARSE_FACTOR : 1);
+    };
+    const move = (section: Section, from: number, to: number): Step => ({
+      from: { line: section.line, index: from }, to: { line: section.line, index: to }, section,
+      length: Math.abs(lines[section.line].at[to] - lines[section.line].at[from])
+    });
+
+    const cost = new Map<number, number>();
+    const via = new Map<number, { previous?: number; step: Step }>();
+    const queue: [cost: number, node: number][] = [];
+    const reach = (node: number, total: number, step: Step, previous?: number) => {
+      if (total >= (cost.get(node) ?? Infinity)) return;
+      cost.set(node, total);
+      via.set(node, { previous, step });
+      // A binary heap with the cheapest node on top.
+      let index = queue.push([total, node]) - 1;
+      while (index > 0) {
+        const parent = (index - 1) >> 1;
+        if (queue[parent][0] <= queue[index][0]) break;
+        [queue[parent], queue[index]] = [queue[index], queue[parent]];
+        index = parent;
+      }
+    };
+    const pop = () => {
+      const top = queue[0];
+      const last = queue.pop()!;
+      if (queue.length) {
+        queue[0] = last;
+        for (let index = 0; ;) {
+          let least = index;
+          for (const child of [2 * index + 1, 2 * index + 2]) if (child < queue.length && queue[child][0] < queue[least][0]) least = child;
+          if (least === index) break;
+          [queue[least], queue[index]] = [queue[index], queue[least]];
+          index = least;
+        }
+      }
+      return top;
+    };
+
+    const best: ({ cost: number; previous?: number; step: Step } | undefined)[] = targets.map(() => undefined);
+    const offer = (target: number, total: number, step: Step, previous?: number) => {
+      if (total < (best[target]?.cost ?? Infinity)) best[target] = { cost: total, previous, step };
+    };
+    const arrivals = new Map<number, { target: number; step: Step }[]>();
+    targets.forEach((place, target) => {
+      for (const section of this.sectionsAt(place)) {
+        for (const end of [section.from, section.to]) {
+          const node = this.node({ line: section.line, index: end });
+          const list = arrivals.get(node) ?? [];
+          arrivals.set(node, list);
+          list.push({ target, step: move(section, end, place.index) });
+        }
+      }
+    });
+    for (const section of this.sectionsAt(start)) {
+      for (const end of [section.from, section.to]) {
+        const step = move(section, start.index, end);
+        reach(this.node({ line: section.line, index: end }), price(step), step);
+      }
+      targets.forEach((place, target) => {
+        if (place.line !== section.line || place.index < section.from || place.index > section.to) return;
+        const step = move(section, start.index, place.index);
+        offer(target, price(step), step);
+      });
+    }
+    while (queue.length) {
+      const [total, node] = pop();
+      if (total > cost.get(node)!) continue;
+      if (total > limit || best.every((way) => way && way.cost <= total)) break;
+      for (const { target, step } of arrivals.get(node) ?? []) offer(target, total + price(step), step, node);
+      for (const { to, step } of this.edges[node]) reach(to, total + price(step), step, node);
+    }
+    return best.map((way) => way && {
+      cost: way.cost,
+      steps() {
+        const steps = [way.step];
+        for (let node = way.previous; node !== undefined;) {
+          const { previous, step } = via.get(node)!;
+          steps.unshift(step);
+          node = previous;
+        }
+        return steps.filter(({ from, to }) => from.line !== to.line || from.index !== to.index);
+      }
+    });
+  }
+}
+
+const finders = new WeakMap<Network, PathFinder>();
+
+export function pathFinder(network: Network): PathFinder {
+  const finder = finders.get(network) ?? new PathFinder(network);
+  finders.set(network, finder);
+  return finder;
 }
 
 function climb(points: TrackPoint[]): { ascent: number; descent: number } {
@@ -598,23 +749,9 @@ export function planRoute(network: Network, stops: Coordinates[], roundTrip: boo
     const position = nearestPosition(network, stop);
     return position && position.distance <= MAX_STOP_DISTANCE ? { position, coordinates: position.coordinates } : { coordinates: stop };
   });
-  const positions = targets.flatMap(({ position }) => position ?? []);
-  const graph = new Map<string, Edge[]>();
-  const addEdge = (from: Position, to: Position, length: number, coarse: boolean, isLink: boolean) => {
-    for (const edge of [{ from, to, length, coarse, isLink }, { from: to, to: from, length, coarse, isLink }]) {
-      const edges = graph.get(nodeKey(edge.from));
-      if (edges) edges.push(edge);
-      else graph.set(nodeKey(edge.from), [edge]);
-    }
-  };
-  cutPositions(network.lines, network.links, positions).forEach((cuts, line) => cuts.slice(1).forEach((to, position) => {
-    const { at, coarse } = network.lines[line];
-    addEdge({ line, index: cuts[position] }, { line, index: to }, at[to] - at[cuts[position]], coarse, false);
-  }));
-  for (const { a, b, length } of network.links) addEdge(a, b, length, false, true);
-
+  const finder = pathFinder(network);
   const result: PlannedRoute = { parts: [], legs: [], length: 0, ascent: 0, descent: 0, coarseLength: 0 };
-  const used = new Set<string>();
+  const used = new Map<number, [number, number][]>();
   // Devices disagree about absolute elevation, so the step between two recordings does not count.
   let climbing: { recording: number; points: TrackPoint[] } | undefined;
   const addClimb = () => {
@@ -638,30 +775,30 @@ export function planRoute(network: Network, stops: Coordinates[], roundTrip: boo
     const from = targets[index];
     const isWayBack = roundTrip && index === targets.length - 2;
     result.legs.push([]);
-    const path = from.position && to.position && shortestPath(graph, nodeKey(from.position), nodeKey(to.position), isWayBack ? used : new Set());
-    if (!path) {
+    const [way] = from.position && to.position ? finder.search(from.position, [to.position], isWayBack ? { used } : {}) : [];
+    if (!way) {
       addClimb();
       addPart(undefined, [], [from.coordinates, to.coordinates], distance(project(from.coordinates), project(to.coordinates)));
       return;
     }
-    for (const edge of path) {
-      const { from: { line, index: start }, to: { line: nextLine, index: stop }, length } = edge;
+    for (const { from: { line, index: start }, to: { line: nextLine, index: stop }, length, section } of way.steps()) {
       const { source, points, recording } = network.lines[line];
-      if (edge.isLink) {
+      if (!section) {
         // The step from one line to the next belongs to the path that was followed so far.
         const last = result.parts.at(-1);
         const next = network.lines[nextLine];
         if (length) addPart(last?.source ?? next.source, last?.source ? last.sources : [next.source], [points[start], next.points[stop]], length);
         continue;
       }
-      used.add(edgeKey(edge));
+      const walked = used.get(line) ?? [];
+      used.set(line, walked);
+      walked.push([Math.min(start, stop), Math.max(start, stop)]);
       const slice = start < stop ? points.slice(start, stop + 1) : points.slice(stop, start + 1).reverse();
-      const sources = sectionAt(network, { line, index: Math.floor((start + stop) / 2) })?.sources ?? [source];
       if (climbing?.recording !== recording) addClimb();
       climbing ??= { recording, points: [] };
       climbing.points.push(...slice);
-      if (edge.coarse) result.coarseLength += length;
-      addPart(source, sources, slice, length);
+      if (section.coarse) result.coarseLength += length;
+      addPart(source, section.sources, slice, length);
     }
   });
   addClimb();

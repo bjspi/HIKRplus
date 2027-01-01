@@ -2,16 +2,25 @@ import L from "leaflet";
 import type { Track } from "../shared/geodata";
 import { escapeHtml as esc } from "../shared/html";
 import { t } from "../shared/i18n";
-import { buildNetwork, nearestPosition, planRoute, sectionAt, type Network, type PlannedRoute } from "../shared/track-network";
+import { buildNetwork, nearestPosition, pathFinder, planRoute, sectionAt, type Network, type PlannedRoute } from "../shared/track-network";
+import { Trace } from "../shared/track-trace";
 import type { Coordinates } from "../shared/types";
 import type { PoiReport } from "./poi-reports";
-import { routePartsHtml, routeSummaryHtml } from "./route-builder-view";
-import { insertStop, isSameWay, reverseStops, type RoutePlan } from "./route-plan";
+import { routePartsHtml, routeSummaryHtml, type PlanMode } from "./route-builder-view";
+import { applySection, applyStroke, insertStop, isSameWay, reverseStops, type RoutePlan } from "./route-plan";
 
 /** How close to a path the pointer must be, in pixels. */
 const SNAP_PIXELS = 24;
+/** A stroke must start closer, because dragging anywhere else moves the map. */
+const PENCIL_PIXELS = 16;
+/** Less movement than this is a click. */
+const MIN_STROKE_PIXELS = 8;
+const MODE_KEY = "hikr.ext.routeBuilder.mode";
+const MODES: PlanMode[] = ["draw", "section", "points"];
 /** Reports named beside the pointer. */
 const MAX_NAMES = 6;
+/** Shorter steps are hidden below the lines themselves. */
+const MIN_DRAWN_LINK = 2;
 const ROUTE_PANE = "hikr-ext-route";
 
 export interface PlannerSource extends PoiReport {
@@ -46,6 +55,7 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
   /** The route as the user last saw it after an edit, to notice when hiding a track changes it. */
   let intended: PlannedRoute | undefined;
   const history: RoutePlan[] = [];
+  let mode = MODES.find((entry) => entry === localStorage.getItem(MODE_KEY)) ?? "draw";
 
   const pane = map.createPane(ROUTE_PANE);
   pane.style.zIndex = "450";
@@ -55,6 +65,8 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
   const networkLayer = L.layerGroup();
   const routeLayer = L.layerGroup().addTo(map);
   const stopLayer = L.layerGroup();
+  /** The stroke being drawn, or the section below the pointer. */
+  const previewLayer = L.layerGroup().addTo(map);
   const snapDot = L.circleMarker([0, 0], { renderer, pane: ROUTE_PANE, radius: 6, color: "#111", weight: 2, fillColor: "#ffd500", fillOpacity: 1, interactive: false })
     .bindTooltip("", { direction: "top", offset: [0, -8] });
 
@@ -64,12 +76,12 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
   const sourceOf = (url: string | undefined) => sources.find((source) => source.url === url);
   const usedSources = () => [...new Set(route?.parts.map((part) => part.source))].flatMap((url) => sourceOf(url) ?? []);
 
-  function snap(point: L.LatLng): ReturnType<typeof nearestPosition> {
+  // Measured to the line, whose next recorded point may be far away at a high zoom.
+  const toMetres = (pixels: number, { lat }: L.LatLng) => pixels * 40_075_016 * Math.cos(lat * Math.PI / 180) / 2 ** (map.getZoom() + 8);
+
+  function snap(point: L.LatLng, pixels = SNAP_PIXELS): ReturnType<typeof nearestPosition> {
     const near = network && nearestPosition(network, point);
-    if (!near) return undefined;
-    // Measured to the line, whose next recorded point may be far away at a high zoom.
-    const metresPerPixel = 40_075_016 * Math.cos(point.lat * Math.PI / 180) / 2 ** (map.getZoom() + 8);
-    return near.distance <= SNAP_PIXELS * metresPerPixel ? near : undefined;
+    return near && near.distance <= toMetres(pixels, point) ? near : undefined;
   }
 
   function drawNetwork(): void {
@@ -83,6 +95,12 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
       weight: 3 + Math.min(section.sources.length - 1, 3) * 1.5,
       dashArray: section.coarse ? "6 9" : undefined
     }));
+    // The short steps between two lines, so that every path visibly leads on.
+    for (const { a, b, length } of network.links) {
+      if (length < MIN_DRAWN_LINK) continue;
+      const [from, to] = [a, b].map(({ line, index }) => network!.lines[line].points[index]);
+      sections.push({ points: [from, to], color: sourceOf(network.lines[a.line].source)?.color ?? "#111", weight: 3, dashArray: undefined });
+    }
     for (const { points, weight } of sections) L.polyline(points, { ...style, color: "#fff", weight: weight + 3, opacity: .85 }).addTo(networkLayer);
     for (const { points, weight, color, dashArray } of sections) L.polyline(points, { ...style, color, weight, dashArray }).addTo(networkLayer);
   }
@@ -102,27 +120,39 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
 
   function drawStops(): void {
     stopLayer.clearLayers();
+    // The pencil must be able to start right at a stop.
+    const canEdit = mode === "points";
+    let number = 0;
     plan.stops.forEach((stop, index) => {
+      if (stop.via && !canEdit) return;
+      if (!stop.via) number++;
+      const size = stop.via ? 14 : 24;
       const marker = L.marker(stop, {
-        draggable: true, title: t("builder_route_stop_hint"), zIndexOffset: 1000,
-        icon: L.divIcon({ className: "hikr-ext-builder-stop", html: String(index + 1), iconSize: [24, 24], iconAnchor: [12, 12] })
+        draggable: canEdit, interactive: canEdit, keyboard: canEdit, title: canEdit ? t("builder_route_stop_hint") : "", zIndexOffset: stop.via ? 900 : 1000,
+        icon: L.divIcon({ className: `hikr-ext-builder-stop${stop.via ? " is-via" : ""}`, html: stop.via ? "" : String(number), iconSize: [size, size], iconAnchor: [size / 2, size / 2] })
       });
+      marker.addTo(stopLayer);
+      if (!canEdit) return;
       marker.on("click", () => change({ stops: plan.stops.filter((_, i) => i !== index) }));
       marker.on("drag", () => showSnap(marker.getLatLng()));
       marker.on("dragend", () => {
         hideSnap();
         const near = snap(marker.getLatLng());
-        if (near) change({ stops: plan.stops.map((entry, i) => i === index ? near.coordinates : entry) });
+        if (near) change({ stops: plan.stops.map((entry, i) => i === index ? { ...entry, lat: near.coordinates.lat, lng: near.coordinates.lng } : entry) });
         else {
           marker.setLatLng(stop);
-          missedNote.hidden = false;
+          setNote("builder_route_missed");
         }
       });
-      marker.addTo(stopLayer);
     });
   }
 
-  const missedNote = $(".hikr-ext-builder-route-note");
+  function setNote(key?: string): void {
+    const note = $(".hikr-ext-builder-route-note");
+    note.hidden = !key;
+    note.textContent = key ? t(key) : "";
+  }
+
   const changedNote = $(".hikr-ext-builder-route-changed");
 
   function render(): void {
@@ -166,16 +196,27 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
     if (!isUndo) history.push(plan);
     plan = { ...plan, ...next };
     intended = undefined;
-    missedNote.hidden = true;
+    setNote();
     rebuild();
     onChange();
   }
 
+  /** The colours of the route swapped, which stands out from every track. */
+  function showPreview(points: L.LatLngExpression[] | L.LatLngExpression[][]): void {
+    previewLayer.clearLayers();
+    for (const [color, weight] of [["#ffd500", 11], ["#111", 5]] as const) {
+      L.polyline(points, { renderer, pane: ROUTE_PANE, lineCap: "round", lineJoin: "round", interactive: false, color, weight }).addTo(previewLayer);
+    }
+  }
+
   function showSnap(point: L.LatLng): void {
-    const near = snap(point);
+    const near = snap(point, mode === "draw" ? PENCIL_PIXELS : SNAP_PIXELS);
     map.getContainer().classList.toggle("is-snapped", Boolean(near));
     if (!near) return hideSnap();
-    const names = sectionAt(network!, near)?.sources.flatMap((url) => sourceOf(url) ?? []) ?? [];
+    const section = mode === "section" ? pathFinder(network!).stretchAt(near) : sectionAt(network!, near);
+    const names = section?.sources.flatMap((url) => sourceOf(url) ?? []) ?? [];
+    if (mode === "section" && section) showPreview(network!.lines[section.line].points.slice(section.from, section.to + 1));
+    else previewLayer.clearLayers();
     const more = names.length > MAX_NAMES ? `<br>+ ${names.length - MAX_NAMES}` : "";
     snapDot.setLatLng(near.coordinates).addTo(map)
       .setTooltipContent(names.slice(0, MAX_NAMES).map(({ title, color }) => `<span class="hikr-ext-builder-swatch" style="--hikr-track:${color}"></span> ${esc(title)}`).join("<br>") + more)
@@ -188,24 +229,129 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
     cancelAnimationFrame(frame);
     map.getContainer().classList.remove("is-snapped");
     snapDot.remove();
+    previewLayer.clearLayers();
   }
 
   function onMove(event: L.LeafletMouseEvent): void {
     cancelAnimationFrame(frame);
+    if (stroke) return;
     frame = requestAnimationFrame(() => { if (active) showSnap(event.latlng); });
   }
 
   function addStop(point: L.LatLng, between: boolean): void {
     const near = snap(point);
-    missedNote.hidden = Boolean(near);
-    if (!near) return;
+    if (!near) return setNote("builder_route_missed");
+    const section = mode === "section" && pathFinder(network!).stretchAt(near);
+    if (section) return change({ stops: applySection(network!, plan, section) });
     const stop: Coordinates = { lat: near.coordinates.lat, lng: near.coordinates.lng };
     const last = plan.stops.at(-1);
     if (last?.lat === stop.lat && last.lng === stop.lng) return;
     change({ stops: between ? insertStop(network!, plan, stop) : [...plan.stops, stop] });
   }
 
-  const onClick = (event: L.LeafletMouseEvent) => addStop(event.latlng, event.originalEvent.shiftKey);
+  const onClick = (event: L.LeafletMouseEvent) => { if (!hasDrawn) addStop(event.latlng, event.originalEvent.shiftKey); };
+
+  let stroke: { trace: Trace; pointer: number; from: L.Point; isLong: boolean } | undefined;
+  /** A stroke just ended, and the click that follows it is not meant. */
+  let hasDrawn = false;
+  let isMoving = false;
+
+  function startStroke(event: PointerEvent): void {
+    // A second finger zooms the map.
+    if (stroke) return endStroke();
+    const target = event.target as Element;
+    if (!active || mode !== "draw" || !network || event.button !== 0 || isMoving || target.closest(".leaflet-control, .leaflet-popup")) return;
+    const point = map.mouseEventToLatLng(event);
+    if (!snap(point, PENCIL_PIXELS)) return;
+    map.dragging.disable();
+    stroke = { trace: new Trace(network, toMetres(SNAP_PIXELS, point)), pointer: event.pointerId, from: map.mouseEventToContainerPoint(event), isLong: false };
+    stroke.trace.add(point);
+    window.addEventListener("pointermove", moveStroke);
+    window.addEventListener("pointerup", finishStroke);
+    window.addEventListener("pointercancel", endStroke);
+  }
+
+  function moveStroke(event: PointerEvent): void {
+    if (!stroke || event.pointerId !== stroke.pointer) return;
+    stroke.isLong ||= map.mouseEventToContainerPoint(event).distanceTo(stroke.from) >= MIN_STROKE_PIXELS;
+    if (!stroke.isLong) return;
+    stroke.trace.add(map.mouseEventToLatLng(event));
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      if (!stroke || !network) return;
+      snapDot.remove();
+      showPreview(planRoute(network, stroke.trace.stops(), false).legs);
+    });
+  }
+
+  function endStroke(): void {
+    stroke = undefined;
+    window.removeEventListener("pointermove", moveStroke);
+    window.removeEventListener("pointerup", finishStroke);
+    window.removeEventListener("pointercancel", endStroke);
+    hideSnap();
+    map.dragging.enable();
+  }
+
+  function finishStroke(event: PointerEvent): void {
+    if (!stroke || event.pointerId !== stroke.pointer) return;
+    const { trace, isLong } = stroke;
+    if (isLong) trace.add(map.mouseEventToLatLng(event), true);
+    endStroke();
+    if (!isLong) return;
+    hasDrawn = true;
+    setTimeout(() => { hasDrawn = false; });
+    const drawn = trace.stops();
+    if (drawn.length < 2) return;
+    const { stops, replaced } = applyStroke(plan, route, drawn, toMetres(SNAP_PIXELS, map.getCenter()));
+    change({ stops });
+    if (replaced) setNote("builder_route_replaced");
+  }
+
+  function onEscape(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || !stroke) return;
+    event.stopPropagation();
+    endStroke();
+    // Letting go of the button afterwards is not a click on the map.
+    hasDrawn = true;
+    window.addEventListener("pointerup", () => setTimeout(() => { hasDrawn = false; }), { once: true });
+  }
+
+  // Holding the space bar moves the map even where the pencil would draw.
+  function onSpace(event: KeyboardEvent): void {
+    if (event.key !== " " || !active || (document.activeElement !== map.getContainer() && document.activeElement !== document.body)) return;
+    event.preventDefault();
+    isMoving = event.type === "keydown";
+    map.getContainer().classList.toggle("is-moving", isMoving);
+  }
+
+  // Before Leaflet, which would start to move the map.
+  map.getContainer().addEventListener("pointerdown", startStroke, { capture: true });
+  window.addEventListener("keydown", onEscape, { capture: true });
+  window.addEventListener("keydown", onSpace);
+  window.addEventListener("keyup", onSpace);
+
+  function setMode(next: PlanMode): void {
+    mode = next;
+    try { localStorage.setItem(MODE_KEY, mode); } catch { /* only a preference */ }
+    showMode();
+    hideSnap();
+    drawStops();
+    // The keys for the map work right away.
+    map.getContainer().focus({ preventScroll: true });
+  }
+
+  function showMode(): void {
+    map.getContainer().dataset.routeMode = mode;
+    for (const button of panel.querySelectorAll<HTMLElement>("[data-route-mode]")) button.setAttribute("aria-pressed", String(button.dataset.routeMode === mode));
+    for (const help of panel.querySelectorAll<HTMLElement>("[data-route-help]")) help.hidden = help.dataset.routeHelp !== mode;
+  }
+
+  showMode();
+  panel.addEventListener("click", (event) => {
+    const chosen = (event.target as HTMLElement).closest<HTMLElement>("[data-route-mode]")?.dataset.routeMode;
+    if (chosen) setMode(chosen as PlanMode);
+  });
 
   // Without a mouse, the arrow keys move the map below the cross in its middle.
   function onKey(event: KeyboardEvent): void {
@@ -218,7 +364,15 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
   tolerance.addEventListener("input", () => { $("[data-route-tolerance-value]").textContent = `${tolerance.value} m`; });
   tolerance.addEventListener("change", () => change({ tolerance: Number(tolerance.value) }));
   roundTrip.addEventListener("change", () => change({ roundTrip: roundTrip.checked }));
-  map.on("unload", () => cancelAnimationFrame(frame));
+  map.on("unload", () => {
+    cancelAnimationFrame(frame);
+    window.removeEventListener("keydown", onEscape, { capture: true });
+    window.removeEventListener("keydown", onSpace);
+    window.removeEventListener("keyup", onSpace);
+    window.removeEventListener("pointermove", moveStroke);
+    window.removeEventListener("pointerup", finishStroke);
+    window.removeEventListener("pointercancel", endStroke);
+  });
 
   return {
     get active() { return active; },
@@ -233,7 +387,7 @@ export function createRoutePlanner(map: L.Map, panel: HTMLElement, initial: Rout
     },
     setActive(next) {
       active = next;
-      missedNote.hidden = true;
+      setNote();
       map.getContainer().classList.toggle("is-planning", active);
       // Two quick stops must not zoom the map.
       map.doubleClickZoom[active ? "disable" : "enable"]();
