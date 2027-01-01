@@ -6,11 +6,13 @@
 - What hangs together on the map is one piece now, also after erasing. Only real gaps count as gaps.
 - Arrows show the direction of the route. Below the distance you see how much of it is walked more than once. **Avoid repeated paths** fixes earlier routes.
 
-[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.33)
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.32...v0.2.33)
 
 ## v0.2.32 (2027-01-01)
 
 - The map of the route builder zooms in half steps, with the mouse wheel as well as with the buttons.
+
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.31...v0.2.32)
 
 ## v0.2.31 (2027-01-01)
 
@@ -31,17 +33,23 @@
 - gpx.studio counts as opened only when all files have arrived.
 - The space bar no longer gets stuck after switching windows.
 
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.30...v0.2.31)
+
 ## v0.2.30 (2027-01-01)
 
 - **Open routes:** A route may now consist of several pieces. Erasing in the middle leaves a gap instead of switching to another path at once. **Take another path** closes it with one click if you want.
 - The pencil goes on from every open end and connects two pieces. A stroke elsewhere becomes a piece of its own.
 - GPX files contain one segment per piece.
 
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.29...v0.2.30)
+
 ## v0.2.29 (2027-01-01)
 
 - **There and back:** An open detour can become a side trip. The route goes to its end, returns the same way and continues as before.
 - **Save GPX** now notes which tour report each section of the route comes from, with distance, difficulty and link.
 - **GPX with tour reports** saves every section as its own track, linked to all reports that lead along it, together with their full texts. It is meant for analysis, for example with an AI.
+
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.28...v0.2.29)
 
 ## v0.2.28 (2027-01-01)
 
@@ -55,9 +63,13 @@
 - The pencil no longer drops the rest of the route when a detour is drawn in several strokes. The detour stays open and the route complete until you reach the route again.
 - On a round trip, a detour replaces the shorter side and keeps the rest.
 
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.27...v0.2.28)
+
 ## v0.2.27 (2027-01-01)
 
 - **Open in gpx.studio:** Send your finished route, or all visible tracks, to the free online editor [gpx.studio](https://gpx.studio) with one click. The first time, the browser asks for access to that site. If the handover fails, HikrPlus saves one GPX file with everything instead, which you can drag onto the page.
+
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.26...v0.2.27)
 
 ## v0.2.26 (2027-01-01)
 
@@ -71,9 +83,13 @@
 
 - Merged tracks stay connected where paths meet at a narrow angle. Before, a side path could end a few metres short of the junction, mostly with a high **Merge nearby tracks** value.
 
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.25...v0.2.26)
+
 ## v0.2.25 (2027-01-01)
 
 - The route builder stays open when you reload the page. While it is open, the address ends with `#builder`, which also works as a bookmark.
+
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.24...v0.2.25)
 
 ## v0.2.24 (2027-01-01)
 
@@ -91,6 +107,8 @@
 - Closing the builder while tracks are loading no longer forgets the remaining ones. Two open tabs no longer overwrite each other. Error pages no longer clear your selection.
 - Large collections with many crossings are merged several times faster.
 
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.23...v0.2.24)
+
 ## v0.2.23 (2027-01-01)
 
 ### New
@@ -100,22 +118,32 @@
 - Save the finished route as a GPX file. It links to the reports used.
 - The JSON export also contains the route, the full text of every report with a loaded track, and which reports describe each part of the route.
 
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.22...v0.2.23)
+
 ## v0.2.22 (2027-01-01)
 
 - The route builder saves every change automatically and opens from any HIKR page with the panel.
 - On a new waypoint page it asks whether to add the waypoint, start over or just open the saved content.
 
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.21...v0.2.22)
+
 ## v0.2.21 (2027-01-01)
 
 - Export the route builder as a JSON file and pass it on. **Import** opens the same waypoints, tracks, filter and selection in another browser. API keys are never part of the file.
 
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.18...v0.2.21)
+
 ## v0.2.20 (2027-01-01)
+
+Released together with v0.2.21.
 
 - Combine several waypoints in the route builder by opening it on another waypoint page. **Delete all** empties the collection.
 - Delete single tracks from the list, restore them, or show and hide all tracks at once.
 - The base map and its opacity are now at the top of the sidebar.
 
 ## v0.2.19 (2027-01-01)
+
+Released together with v0.2.21.
 
 - The route builder has a slider that fades the base map so that tracks stand out. The setting is remembered.
 
@@ -131,6 +159,8 @@
 - Tour details show the GPX, KML and KMZ links of a report again. Saved tour details are loaded once more for this.
 
 Tracks come from `f.hikr.org`. Your browser may ask you to approve access to this host.
+
+[Full changelog on GitHub](https://github.com/bjspi/HIKRplus/compare/v0.2.17...v0.2.18)
 
 ## v0.2.17 (2026-12-22)
 

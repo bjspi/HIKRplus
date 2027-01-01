@@ -6,7 +6,7 @@
 
 Compare tours on [hikr.org](https://www.hikr.org/) without opening every report. HikrPlus shows duration, ascent, descent, distance, highest point and waypoints directly in tour lists and watchlists. Filter by difficulty, check the drive to each starting point and export your shortlist.
 
-**[Download the latest release](https://github.com/bjspi/HIKRplus/releases/latest)** · [Install or update](#install-or-update) · [Plan a tour](#plan-a-tour) · [Set up driving times](#driving-times-and-fuel-costs) · [Changelog](CHANGELOG.md)
+**[Download the latest release](https://github.com/bjspi/HIKRplus/releases/latest)** · [Install or update](#install-or-update) · [Plan a tour](#plan-a-tour) · [Route builder](docs/route-builder.md) · [Set up driving times](#driving-times-and-fuel-costs) · [Changelog](CHANGELOG.md)
 
 ![HIKR search results with tour stats, driving times and the filter panel](screenshots/search-results.jpg)
 
@@ -134,27 +134,21 @@ Open **❄ Umkreis ↗** in the panel, enter a place, a radius and a period, and
 
 ### Route builder
 
-Open a waypoint page (`hikr.org/dir/…`) and click **Routen-Builder** in the panel. HikrPlus collects every tour report through that point, including further list pages, and shows their GPX, KML and KMZ tracks together on a full-screen map.
+**Draw your own tour from the best parts of other people's tracks.** Open a waypoint page (`hikr.org/dir/…`) and click **Routen-Builder** in the panel (**Route builder** in English). HikrPlus puts the GPS tracks of every report through that point on one full-screen map. Trace the paths you like, and save the result as GPX.
 
-- With more than ten tracks, filter by difficulty first and then click **Load tracks**. Up to ten tracks load automatically.
-- Choose swisstopo, OpenStreetMap or, with a Mapy.com key, Mapy Outdoor as the base map. The slider below it fades the map so that tracks stand out. HikrPlus remembers both choices.
-- Hover over a report or a line to highlight the track. Click a line for details and the original file.
-- Use the checkboxes, **Hide all** and the bin to choose which tracks appear. Deleted tracks can be restored.
-- To combine several waypoints, open the route builder on another waypoint page and choose **Add**. You can also start over there or just open what you have.
-- Everything is saved automatically, and the builder stays open when you reload the page (`#builder` in the address), with the same map view, tool and undo steps. The panel button opens the route builder from any HIKR page and shows how many waypoints it holds. **Delete all** empties it.
-- Click **Build a route** to combine sections of different tracks. Tracks on the same path are merged into one line, drawn thicker where several reports share it. Each section uses the most detailed recording. Roughly recorded parts are dashed and only used when there is no better path. The **Merge nearby tracks** slider sets how close together tracks must be.
-- Four tools build the route:
-  - **Pencil:** hold the mouse button and roughly follow a path. The line snaps to it, and the next stroke continues it from any open end. A stroke elsewhere becomes a separate piece. To reroute, start on the route, follow the other path and end on the route again. You may pause in between: until the detour is complete, the route stays as it was. You can also turn an open detour into a side trip there and back, or end the route there. A click extends the route to that place. Drag beside the paths or hold the space bar to move the map. **Esc** cancels a stroke.
-  - **Eraser:** drag over the piece to remove, or hold **Alt** with the pencil. At an end the route gets shorter and a side trip disappears. In the middle a gap stays. Connect it with the pencil, close it with **Take another path** or **Close gaps**, or leave it open.
-  - **Section:** click to add the whole piece up to the next junction.
-  - **Points:** click a path to extend the route, drag a stop to move it, click it to remove it, or use **Shift + click** to insert one in between.
-- **Shortest walk:** the route covers everything you draw on the shortest walk. Arrows show its direction, and a note tells how much is walked more than once. **Avoid repeated paths** appears when a shorter order exists, for example with another end.
-- **Round trip** returns to the start, on a different path if possible. Dotted parts are straight lines without a track; their total length is shown as a warning.
-- **Save GPX** downloads the finished route as one track, with a separate segment for each piece. Its description lists which report each section comes from. It follows the tracks that are currently shown, so hiding one can change it. Check every route yourself before you go: recorded tracks can be inaccurate or outdated.
-- **GPX with reports** saves every section as its own track with links to all reports that lead along it, plus their full texts. Use it for analysis, for example with an AI, and **Save GPX** for GPS devices. The texts belong to their authors, so ask before you publish them.
-- **Open in gpx.studio** and **Open tracks in gpx.studio** hand over the route or all visible tracks to the free online editor [gpx.studio](https://gpx.studio) for further editing. Each report arrives as its own file. The browser asks for access to gpx.studio the first time. Without access, HikrPlus saves one GPX file that you can drag onto the page. In Firefox, first allow gpx.studio on the **Permissions** tab of the add-on.
-- **Export project** saves the whole view as a JSON file: waypoints, reports with their full text, tracks, your route, filter, map choice and what is hidden. Someone else can open it with **Import project** in their route builder. API keys are not included.
-- Loaded tracks stay in the local database. **Clear cache** in the options removes them.
+![Tracing a loop over Säntis with the pencil, then erasing a part of it](screenshots/route-builder-demo.gif)
+
+- **Every track on one map:** GPX, KML and KMZ files of all reports, filtered by difficulty, on swisstopo, OpenStreetMap or Mapy Outdoor. Combine several peaks and passes.
+- **A pencil that snaps to paths:** roughly follow a path, and the line finds it. Reroute, add side trips, erase parts or click whole sections together.
+- **The shortest walk:** the route covers everything you drew without needless repeats. You see distance, climb, direction and the report behind every section.
+- **Ready to go:** save a GPX for your device, a GPX with all report texts for research, or continue in [gpx.studio](https://gpx.studio).
+- **Nothing gets lost:** your work is saved as you go, including undo steps. Share the whole project as a file.
+
+![Finished loop over Säntis with arrows, distance, climb and its sources](screenshots/route-builder.jpg)
+
+**[Read the full route builder guide →](docs/route-builder.md)**
+
+Check every route yourself before you go: recorded tracks can be inaccurate or outdated.
 
 ### Maps and waypoints
 
@@ -209,6 +203,7 @@ Click **Excel** to download `HIKR_TOUREN.xlsx`. Each row includes the title, rep
 | Place suggestions and address lookup | HikrPlus sends place names and address queries to Photon as you type. |
 | Driving times | The selected service receives start and destination coordinates when routes are calculated, including automatic requests. FOSSGIS requests omit cookies and API keys. |
 | Maps and links | The tile provider receives requests for the area you view. Opening an external map or route link shares the selected coordinates with that site. |
+| Route builder | Tracks, report texts and your route stay in your browser. Opening gpx.studio hands the route or the visible tracks to that site. An exported project contains the report texts, but no API keys. |
 | Preferences | Options, API keys, saved locations and named search presets use browser extension sync storage. Your browser may sync them between devices. The last search form, route start and panel position use local storage on HIKR. |
 
 Under **Options → Cache and location**, clear just the routes or clear the local database of tours, waypoints and routes. Routes are cached for seven days by default. Nearby starts can reuse a route within the configured location grid (default 2 km). Address lookups and photo annotations are cached separately for 30 days, suggestions for seven days.
